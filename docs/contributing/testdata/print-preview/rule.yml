@@ -1,0 +1,10 @@
+title: Print helper started by the report editor
+id: b064ee4a-cd47-4a14-88c3-f389877b1a7d
+logsource:
+    product: windows
+    category: process_creation
+detection:
+    print_job:
+        Image|endswith: '\InvoicePrint.exe'
+        ParentImage|endswith: '\ReportEditor.exe'
+    condition: print_job

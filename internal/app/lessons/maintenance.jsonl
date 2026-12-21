@@ -1,0 +1,5 @@
+{"id":"m4","ts":"2026-03-16T01:58:00Z","kind":"change_approval","change":"CH-81","job":"cache-refresh","window_utc":"02:00–02:15","status":"approved"}
+{"id":"m1","ts":"2026-03-16T02:01:00Z","kind":"process_start","proc":"run-2","Image":"C:\\Lab\\ScheduledRunner.exe"}
+{"id":"m2","ts":"2026-03-16T02:01:02Z","kind":"process_start","proc":"run-3","Image":"C:\\Lab\\Notification.exe"}
+{"id":"m3","ts":"2026-03-16T02:02:15Z","kind":"process_exit","proc":"run-4","change":"CH-81","exit_code":0}
+{"id":"m5","ts":"2026-03-16T02:01:04Z","kind":"process_start","proc":"run-4","parent":"run-2","Image":"C:\\Lab\\Refresh.exe","job":"cache-refresh","change":"CH-81"}

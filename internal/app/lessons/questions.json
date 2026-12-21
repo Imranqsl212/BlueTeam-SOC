@@ -1,0 +1,47 @@
+[
+  {
+    "id":"export",
+    "title":"The third export",
+    "prompt":"Which export deserves review? Cite its parent and launch, then the related file and DNS observations. Decide what the evidence establishes about transfer.",
+    "conclusions":[
+      "The first export confirms that data left the machine.",
+      "The viewer-launched export merits review. Transfer is unproven.",
+      "All exports are routine because they use the same executable."
+    ],
+    "checks":[
+      "Review authorized proxy and network logs for the process and time window.",
+      "Use the file name alone to determine whether it was uploaded.",
+      "Treat the DNS lookup as proof of delivery."
+    ]
+  },
+  {
+    "id":"maintenance",
+    "title":"The overnight job",
+    "prompt":"A process ran while the team was away. Cite the schedule record, parent process, job launch and outcome. Assess whether the activity fits an approved change.",
+    "conclusions":[
+      "The process start proves a hostile takeover.",
+      "A successful exit proves every file on this host is safe.",
+      "The job fits the approved window. Binary integrity is still unverified."
+    ],
+    "checks":[
+      "Use only the system clock to decide whether the job is trusted.",
+      "Compare the job and binary digest with the approved change record.",
+      "Trust all future runs that have the same executable name."
+    ]
+  },
+  {
+    "id":"authentication",
+    "title":"A gap in sign-in records",
+    "prompt":"Did the failed sign-in lead to a session? Cite the failure and the two events defining the gap in coverage. Assess what can be inferred for that account.",
+    "conclusions":[
+      "The failed attempt is visible. The session outcome during the gap is unknown.",
+      "Any successful login on the host proves the account was accessed.",
+      "Absence of a success record proves every attempt failed."
+    ],
+    "checks":[
+      "Count all successful logins regardless of account or time.",
+      "Mark the gap as proof of account compromise.",
+      "Check authorized identity-provider and session logs for this account during the gap."
+    ]
+  }
+]

@@ -1,0 +1,43 @@
+name: Feature proposal
+description: Describe a defensive workflow and how to verify it offline
+title: '[Feature] '
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use one short, invented example. Never post real logs, secrets, private URLs, personal data or identifying screenshots here. See SECURITY.md for confidential reports.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Decision an operator needs to make
+      description: Which component or screen is involved? What is difficult to decide today?
+    validations:
+      required: true
+  - type: textarea
+    id: workflow
+    attributes:
+      label: Proposed interaction and supporting evidence
+      description: Show the smallest useful change and how an operator can inspect the records behind it.
+    validations:
+      required: true
+  - type: textarea
+    id: boundaries
+    attributes:
+      label: Data, permissions and cost
+      description: Explain opt-in, retention, any data leaving the machine, possible charges and how to stop the feature.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Independent acceptance check
+      description: Give a synthetic success case and a failure or denial. Explain what should happen with missing data or a disconnected source.
+    validations:
+      required: true
+  - type: checkboxes
+    id: safe-example
+    attributes:
+      label: Public data check
+      options:
+        - label: I included only synthetic examples and removed any personal data and secrets.
+          required: true

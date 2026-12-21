@@ -1,0 +1,11 @@
+title: Scheduled sleep process in the isolated Linux exercise
+id: lab-controlled-sleep
+status: experimental
+logsource:
+  product: bluesoc-endpoint
+  category: process_creation
+detection:
+  selected:
+    name: sleep
+  condition: selected
+level: low

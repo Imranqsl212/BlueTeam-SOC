@@ -1,0 +1,52 @@
+version: 1
+default_profile: smoke
+target_scope: isolated_test_deployment_only
+external_inference: disabled
+workload:
+  active_session_period_seconds: 30
+  live_subscriber_percent: 60
+  interaction_mix_percent:
+    search: 35
+    dashboard: 25
+    open_evidence: 20
+    list_cases: 15
+    edit_case: 5
+  event_payload_bytes_average: 1024
+  device_heartbeat_seconds: 60
+  fairness_hot_workspace_event_percent: 40
+profiles:
+  smoke:
+    workspaces: 4
+    accounts: 40
+    concurrent_sessions: 10
+    endpoints: 10
+    events_per_second: 10
+    steady_seconds: 120
+  team:
+    workspaces: 20
+    accounts: 1000
+    concurrent_sessions: 100
+    endpoints: 500
+    events_per_second: 100
+    steady_seconds: 600
+  population_100k:
+    workspaces: 2000
+    accounts: 100000
+    concurrent_sessions: 5000
+    endpoints: 10000
+    events_per_second: 1000
+    steady_seconds: 3600
+  fleet_100k:
+    workspaces: 2000
+    accounts: 100000
+    concurrent_sessions: 5000
+    endpoints: 100000
+    events_per_second: 10000
+    steady_seconds: 3600
+  simultaneous_100k:
+    workspaces: 2000
+    accounts: 100000
+    concurrent_sessions: 100000
+    endpoints: 10000
+    events_per_second: 1000
+    steady_seconds: 3600

@@ -1,0 +1,24 @@
+{
+  "name": "blue-soc-lite",
+  "private": true,
+  "type": "module",
+  "version": "0.2.0",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "esbuild web/src/main.tsx --bundle --minify --outdir=web/dist --entry-names=app --legal-comments=linked",
+    "browser": "node tests/browser/journey.mjs"
+  },
+  "dependencies": {
+    "lucide-react": "0.475.0",
+    "react": "19.2.7",
+    "react-dom": "19.2.7"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.17",
+    "@types/react-dom": "19.2.3",
+    "esbuild": "0.28.2",
+    "playwright-core": "1.61.1",
+    "prettier": "3.6.2",
+    "typescript": "5.9.3"
+  }
+}

@@ -1,0 +1,70 @@
+.ai-case-history {
+  min-width: 0;
+  border-block: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.ai-case-history summary {
+  padding: 9px 0;
+  color: var(--accent);
+  cursor: pointer;
+}
+.ai-history-body,
+.ai-history-diff {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding-bottom: 14px;
+  font-size: 13px;
+}
+.ai-history-body p {
+  margin: 0;
+  line-height: 1.55;
+}
+.ai-history-body code {
+  display: block;
+  white-space: pre-wrap;
+}
+.ai-history-body table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+.ai-history-body th,
+.ai-history-body td {
+  padding: 6px 3px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.ai-history-body th {
+  font-weight: 500;
+  color: var(--muted);
+}
+.ai-history-body th:first-child {
+  width: 40%;
+}
+.ai-history-body .ai-history-warning {
+  color: var(--warn);
+}
+.ai-history-body ul {
+  max-height: 18rem;
+  margin: 0;
+  padding-left: 16px;
+  overflow-y: auto;
+}
+.ai-history-body li {
+  padding-block: 6px;
+}
+.ai-history-body [role='alert'] {
+  color: var(--danger);
+}
+.ai-history-diff {
+  padding: 10px;
+  background: var(--bg);
+  border-left: 2px solid var(--accent);
+}
+@media (max-width: 540px) {
+  .ai-case-history :is(button, summary, select) {
+    min-height: 44px;
+  }
+}

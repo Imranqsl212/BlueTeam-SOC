@@ -1,0 +1,183 @@
+.rp-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px var(--pad, 16px);
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+.rp-controls button {
+  min-height: 30px;
+  padding: 5px 7px;
+  color: var(--muted);
+}
+.rp-controls button:not(:disabled):hover {
+  color: var(--text);
+  background: var(--raised);
+}
+.rp-controls .rp-play {
+  background: var(--tint);
+  color: var(--accent);
+  border: 1px solid transparent;
+}
+.rp-controls .rp-play svg {
+  fill: currentColor;
+}
+.rp-controls input[type='range'] {
+  flex: 1 1 50px;
+  width: 0;
+  min-width: 50px;
+  min-height: 26px;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  accent-color: var(--accent);
+}
+.rp-clock,
+.rp-transport {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.rp-clock {
+  font: 12px var(--mono);
+  color: var(--muted);
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.rp-clock input[type='date'] {
+  font: inherit;
+  min-width: 0;
+  width: auto;
+  padding: 4px 6px;
+  min-height: 30px;
+}
+.rp-clock input[type='text'] {
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+  width: auto;
+  padding: 5px;
+  min-height: 30px;
+}
+.rp-clock input[type='text']:invalid {
+  border-color: var(--danger);
+}
+.rp-clock span {
+  padding-inline: 4px;
+}
+.rp-controls .rp-end {
+  font-size: 12px;
+  gap: 5px;
+}
+.rp-controls :is(input, button):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.rp-graph {
+  padding: 0 var(--pad, 16px) 20px;
+}
+.rp-graph p,
+.rp-empty {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.55;
+  margin: 15px 0;
+}
+.rp-empty {
+  padding-inline: var(--pad, 16px);
+}
+.rp-graph ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.rp-graph li {
+  display: flex;
+  margin-top: 5px;
+}
+.rp-graph li button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  padding: 9px 12px;
+  gap: 11px;
+  text-align: left;
+  font-weight: 400;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.rp-graph li button:hover {
+  background: var(--raised);
+}
+.rp-graph li button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--tint);
+}
+.rp-branch {
+  position: absolute;
+  right: 100%;
+  bottom: 50%;
+  width: 13px;
+  height: calc(50% + 6px);
+  border: solid var(--line);
+  border-width: 0 0 1px 1px;
+  border-bottom-left-radius: 5px;
+}
+.rp-graph svg {
+  color: var(--accent);
+}
+.rp-graph .rp-hit {
+  color: var(--warn);
+}
+.rp-label {
+  flex: 1;
+  min-width: 0;
+}
+.rp-label strong,
+.rp-label small,
+.rp-graph code {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.rp-label strong {
+  font-weight: 550;
+  font-size: 14px;
+}
+.rp-label small {
+  color: var(--muted);
+  margin-top: 3px;
+  font-size: 12px;
+}
+.rp-graph code {
+  max-width: 15%;
+  color: var(--accent);
+}
+.rp-graph time {
+  color: var(--muted);
+}
+@container investigation (max-width:440px) {
+  .rp-controls {
+    justify-content: space-between;
+    gap: 3px;
+  }
+  .rp-controls input[type='range'] {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .rp-graph time {
+    display: none;
+  }
+  .rp-graph li button {
+    gap: 7px;
+    padding-inline: 8px;
+  }
+}

@@ -1,0 +1,270 @@
+package app
+
+import (
+	"context"
+	"database/sql"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"bluesoc/internal/fleet"
+	"bluesoc/internal/model"
+	"bluesoc/internal/team"
+)
+
+// This optional projection lives in the evidence database, never in the
+// signing registry. Triggers run in the event or decision transaction, even
+// if an older Lite receiver resumes writing after a registry rollback.
+// Accepted events are immutable. A conflicting insert never reaches AFTER
+// INSERT. A failed delivery rolls the counters back with the evidence.
+const fleetProjection = `
+CREATE TABLE IF NOT EXISTS fleet_totals (
+ w TEXT PRIMARY KEY REFERENCES spaces(w) ON DELETE CASCADE,
+ events INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS fleet_commits (
+ w TEXT PRIMARY KEY REFERENCES fleet_totals(w) ON DELETE CASCADE,
+ commits INTEGER NOT NULL, last_commit TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS fleet_commit_insert AFTER INSERT ON audit
+ WHEN NEW.w GLOB 'fleet-*' AND NEW.action IN ('sync file','fleet ingest')
+ BEGIN
+   UPDATE fleet_commits SET commits=commits+1,last_commit=max(last_commit,NEW.stamp) WHERE w=NEW.w;
+ END;
+CREATE TABLE IF NOT EXISTS fleet_stats (
+ w TEXT REFERENCES fleet_totals(w) ON DELETE CASCADE, device TEXT NOT NULL,
+ events INTEGER NOT NULL, last_event TEXT NOT NULL, verified_at TEXT NOT NULL,
+ alerts INTEGER NOT NULL DEFAULT 0, weight INTEGER NOT NULL DEFAULT 0,
+ PRIMARY KEY(w,device)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS fleet_case_risk (
+ w TEXT REFERENCES fleet_totals(w) ON DELETE CASCADE, case_id TEXT NOT NULL,
+ device TEXT NOT NULL, start INTEGER NOT NULL, end INTEGER NOT NULL,
+ alerts INTEGER NOT NULL, weight INTEGER NOT NULL,
+ PRIMARY KEY(w,case_id,device)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS fleet_risk_device ON fleet_case_risk(w,device,end,start);
+CREATE INDEX IF NOT EXISTS fleet_kind_time ON events(w,json_extract(data,'$.kind'),ts,id)
+ WHERE w GLOB 'fleet-*';
+CREATE INDEX IF NOT EXISTS fleet_timeline ON events(w,substr(id,1,32),ts,length(id),id,json_extract(data,'$.kind'))
+ WHERE w GLOB 'fleet-*';
+CREATE INDEX IF NOT EXISTS fleet_starts ON events(w,substr(id,1,32),ts,length(id),id)
+ WHERE w GLOB 'fleet-*' AND json_extract(data,'$.kind')='process_start';
+CREATE INDEX IF NOT EXISTS fleet_health ON events(w,substr(id,1,32))
+ WHERE w GLOB 'fleet-*' AND json_extract(data,'$.kind')='endpoint_health';
+CREATE TRIGGER IF NOT EXISTS fleet_stat_event AFTER INSERT ON events
+ WHEN NEW.w GLOB 'fleet-*' AND EXISTS (SELECT 1 FROM fleet_totals WHERE w=NEW.w)
+ BEGIN
+   UPDATE fleet_totals SET events=events+1 WHERE w=NEW.w;
+   INSERT INTO fleet_stats(w,device,events,last_event,verified_at)
+   VALUES (NEW.w,substr(NEW.id,1,32),1,json_extract(NEW.data,'$.ingested'),
+     CASE WHEN json_extract(NEW.data,'$.kind')='connection_test'
+          THEN json_extract(NEW.data,'$.ingested') ELSE '' END)
+   ON CONFLICT(w,device) DO UPDATE SET events=events+1,
+     last_event=max(last_event,excluded.last_event), verified_at=max(verified_at,excluded.verified_at);
+ END;
+CREATE TRIGGER IF NOT EXISTS fleet_risk_add AFTER INSERT ON fleet_case_risk
+ BEGIN
+   UPDATE fleet_stats SET alerts=alerts+NEW.alerts,weight=weight+NEW.weight WHERE w=NEW.w AND device=NEW.device;
+ END;
+CREATE TRIGGER IF NOT EXISTS fleet_risk_remove AFTER DELETE ON fleet_case_risk
+ BEGIN
+   UPDATE fleet_stats SET alerts=alerts-OLD.alerts,weight=weight-OLD.weight WHERE w=OLD.w AND device=OLD.device;
+ END;
+CREATE TRIGGER IF NOT EXISTS fleet_case_remove AFTER DELETE ON incidents WHEN OLD.w GLOB 'fleet-*'
+ BEGIN
+   DELETE FROM fleet_case_risk WHERE w=OLD.w AND case_id=OLD.id;
+ END;
+`
+
+// Weight is uncapped in storage so a later close can undo the exact
+// contribution. Keep even closed case IDs for Team, where the effective
+// disposition belongs to the shared decision store.
+const fleetCaseRisk = `
+INSERT INTO fleet_case_risk(w,case_id,device,start,end,alerts,weight)
+ SELECT c.w,c.id,substr(json_extract(a.value,'$.event_id'),1,32),
+        unixepoch(json_extract(c.data,'$.start')),unixepoch(json_extract(c.data,'$.end')),
+        CASE WHEN json_extract(c.data,'$.disposition') IN ('benign','closed') THEN 0 ELSE count(*) END,
+        CASE WHEN json_extract(c.data,'$.disposition') IN ('benign','closed') THEN 0
+             ELSE sum(coalesce(json_extract(a.value,'$.weight'),0)) END
+ FROM incidents AS c,json_each(c.data,'$.alerts') AS a WHERE `
+
+const riskGroup = " GROUP BY c.w,c.id,3;"
+
+func installFleetAggregates(tx *sql.Tx, w string) error {
+	if _, err := tx.Exec(fleetProjection); err != nil {
+		return err
+	}
+	// INSERT OR REPLACE may skip a delete trigger on the parent table.
+	// Explicitly remove the previously attributed risk before reindexing.
+	// A note or ownership change leaves the risk projection untouched.
+	for _, op := range []struct{ name, event, condition string }{
+		{"insert", "INSERT", ""},
+		{"update", "UPDATE OF data", ` AND (
+			(json_extract(OLD.data,'$.disposition') IN ('closed','benign')) IS NOT
+			(json_extract(NEW.data,'$.disposition') IN ('closed','benign'))
+			OR json_extract(OLD.data,'$.alerts') IS NOT json_extract(NEW.data,'$.alerts')
+			OR json_extract(OLD.data,'$.start') IS NOT json_extract(NEW.data,'$.start')
+			OR json_extract(OLD.data,'$.end') IS NOT json_extract(NEW.data,'$.end'))`},
+	} {
+		stmt := `CREATE TRIGGER IF NOT EXISTS fleet_case_` + op.name + ` AFTER ` + op.event + ` ON incidents
+		WHEN NEW.w GLOB 'fleet-*' AND EXISTS (SELECT 1 FROM fleet_totals WHERE w=NEW.w)` + op.condition + `
+		BEGIN
+		  DELETE FROM fleet_case_risk WHERE w=NEW.w AND case_id=NEW.id;
+		` + fleetCaseRisk + "c.w=NEW.w AND c.id=NEW.id" + riskGroup + " END;"
+		if _, err := tx.Exec(stmt); err != nil {
+			return err
+		}
+	}
+	result, err := tx.Exec("INSERT OR IGNORE INTO fleet_totals VALUES(?,0)", w)
+	if err != nil {
+		return err
+	}
+	// Older projections have totals but no audit rollup. Only scan their
+	// immutable commit history on the first upgrade.
+	var present bool
+	if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM fleet_commits WHERE w=?)", w).Scan(&present); err != nil {
+		return err
+	}
+	if !present {
+		if _, err := tx.Exec(`INSERT INTO fleet_commits(w,commits,last_commit)
+            SELECT ?,count(*),coalesce(max(stamp),'') FROM audit
+            WHERE w=? AND action IN ('sync file','fleet ingest')`, w, w); err != nil {
+			return err
+		}
+	}
+	if n, err := result.RowsAffected(); err != nil || n == 0 {
+		return err
+	}
+	// Backfill once for legacy evidence. The marker and both groups commit
+	// together. A restart requires no evidence scan.
+	if _, err := tx.Exec(`INSERT INTO fleet_stats(w,device,events,last_event,verified_at)
+		SELECT w,substr(id,1,32),count(*),max(json_extract(data,'$.ingested')),
+		       max(CASE WHEN json_extract(data,'$.kind')='connection_test'
+		                THEN json_extract(data,'$.ingested') ELSE '' END)
+		FROM events WHERE w=? GROUP BY w,substr(id,1,32)`, w); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`UPDATE fleet_totals SET events=(SELECT coalesce(sum(events),0)
+		FROM fleet_stats WHERE w=?) WHERE w=?`, w, w); err != nil {
+		return err
+	}
+	_, err = tx.Exec(fleetCaseRisk+"c.w=?"+riskGroup, w)
+	return err
+}
+
+func (f *Fleet) devicePage(rawQuery string) ([]fleet.Device, bool, error) {
+	// Keep the unpaged contract for existing clients. A cursor always
+	// travels with an explicit page size and includes both tie breakers.
+	if rawQuery == "" {
+		list := f.manager.Devices(f.workspace)
+		if list == nil {
+			return nil, false, fleet.ErrUnavailable
+		}
+		return list, false, nil
+	}
+	q, err := url.ParseQuery(rawQuery)
+	if err == nil && len(q) == 1 && len(q["active_alias"]) == 1 {
+		list, err := f.manager.ActiveAlias(f.workspace, q.Get("active_alias"))
+		return list, false, err
+	}
+	if err != nil || len(q["limit"]) != 1 || len(q["after_alias"]) != len(q["after_id"]) ||
+		len(q["after_alias"]) > 1 || len(q) != 1+2*len(q["after_alias"]) ||
+		(q.Has("after_id") && (q.Get("after_alias") == "" || q.Get("after_id") == "")) {
+		return nil, false, fleet.ErrInvalid
+	}
+	limit, err := strconv.Atoi(q.Get("limit"))
+	if err != nil {
+		return nil, false, fleet.ErrInvalid
+	}
+	return f.manager.DevicesPage(f.workspace, q.Get("after_alias"), q.Get("after_id"), limit)
+}
+
+// Use the health-only index in reverse insertion order. The out-of-order
+// observation clock must not evict a newer arrival from this chart.
+// CROSS JOIN keeps the small ID list outside the bounded rowid lookups.
+const fleetReadings = `SELECT e.data FROM json_each(?) AS page CROSS JOIN events AS e
+ WHERE e.rowid IN (
+   SELECT rowid FROM events INDEXED BY fleet_health
+   WHERE w=? AND w GLOB 'fleet-*' AND substr(id,1,32)=page.value
+     AND json_extract(data,'$.kind')='endpoint_health'
+   ORDER BY rowid DESC LIMIT 20
+ ) ORDER BY e.rowid`
+
+func readFleetPage(ctx context.Context, tx *sql.Tx, w string, byID map[string]*fleetDevice) error {
+	if len(byID) == 0 {
+		return nil
+	}
+	ids := make([]string, 0, len(byID))
+	for id := range byID {
+		ids = append(ids, id)
+	}
+	page := encode(ids)
+	live := sessionFor(ctx).live
+	rows, err := tx.Query(`SELECT device,events,last_event,verified_at,alerts,min(weight,100)
+		FROM fleet_stats WHERE w=? AND device IN (SELECT value FROM json_each(?))`, w, page)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, last, verified string
+		var n, alerts, risk int
+		if err := rows.Scan(&id, &n, &last, &verified, &alerts, &risk); err != nil {
+			return err
+		}
+		v := byID[id]
+		v.Events, v.LastEvent, v.VerifiedAt = n, last, verified
+		if !live {
+			v.Alerts, v.Risk = alerts, risk
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	data, err := readRows[model.Event](tx, fleetReadings, page, w)
+	if err != nil {
+		return err
+	}
+	for _, e := range data {
+		id, _, _ := strings.Cut(e.ID, ":")
+		v := byID[id]
+		if v == nil || e.Workspace != w || e.Attrs == nil {
+			return fleet.ErrUnavailable
+		}
+		delete(e.Attrs, "original")
+		e.Attrs["ts"] = e.TS
+		v.Readings = append(v.Readings, e.Attrs)
+	}
+	if !live {
+		return nil
+	}
+	// The SQLite projection supplies evidence. Only the live, authorized
+	// PostgreSQL decision can suppress a Team alert as closed or benign.
+	cs, err := readRows[model.Case](tx, `SELECT data FROM incidents WHERE w=? AND id IN (
+	   SELECT case_id FROM fleet_case_risk WHERE w=? AND device IN (SELECT value FROM json_each(?))
+	)`, w, w, page)
+	if err != nil {
+		return err
+	}
+	spaces, cs, err := teamState(ctx, []string{w}, cs)
+	if err != nil {
+		return err
+	}
+	if len(spaces) != 1 {
+		return team.ErrDenied
+	}
+	for _, c := range cs {
+		if c.Disposition == "benign" || c.Disposition == "closed" {
+			continue
+		}
+		for _, a := range c.Alerts {
+			id, _, _ := strings.Cut(a.EventID, ":")
+			if d := byID[id]; d != nil {
+				d.Alerts++
+				d.Risk = min(100, d.Risk+a.Weight)
+			}
+		}
+	}
+	return nil
+}

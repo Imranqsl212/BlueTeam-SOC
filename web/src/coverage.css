@@ -1,0 +1,57 @@
+.coverage {
+  border-top: 1px solid var(--line);
+  padding-block: 14px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.coverage summary {
+  font-weight: 550;
+  padding-block: 4px;
+  width: fit-content;
+}
+.coverage p {
+  margin: 10px 0;
+}
+.coverage dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 172px), 1fr));
+  gap: 12px;
+  margin: 14px 0;
+  padding: 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.coverage dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+.coverage dd {
+  margin: 0;
+  font-weight: 600;
+  font-size: 16px;
+}
+.coverage table {
+  table-layout: fixed;
+  border-collapse: collapse;
+  width: 100%;
+  text-align: right;
+  font-size: 13px;
+}
+.coverage caption {
+  padding: 6px 0;
+  text-align: left;
+  font-weight: 600;
+}
+.coverage :is(th, td) {
+  padding: 7px clamp(2px, 1vw, 10px);
+  border-bottom: 1px solid var(--line);
+}
+.coverage thead {
+  color: var(--muted);
+  background: var(--panel);
+}
+.coverage th:first-child {
+  text-align: left;
+  width: 32%;
+}

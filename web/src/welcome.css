@@ -1,0 +1,150 @@
+.bs-start {
+  width: min(100%, 820px);
+  margin: 0 auto;
+  padding: clamp(20px, 6vh, 64px) clamp(15px, 4vw, 38px);
+  overflow-wrap: anywhere;
+}
+.bs-intro,
+.bs-intro > div,
+.bs-setup,
+.bs-resume label,
+.bs-actions button,
+.bs-more button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.bs-intro {
+  justify-content: space-between;
+  margin-bottom: clamp(24px, 6vh, 60px);
+  font-size: 18px;
+  font-weight: 600;
+}
+.bs-start h1 {
+  font-size: clamp(24px, 4vw, 36px);
+  letter-spacing: -0.03em;
+}
+.bs-start p,
+.bs-start small,
+.bs-actions span {
+  color: var(--muted);
+  line-height: 1.6;
+}
+.bs-start > p {
+  max-width: 60ch;
+  font-size: 16px;
+  margin: 10px 0 26px;
+}
+.bs-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.bs-actions button {
+  background: var(--panel);
+  padding: 22px;
+  border-radius: 12px;
+  align-items: flex-start;
+  flex-direction: column;
+  white-space: normal;
+  text-align: left;
+}
+.bs-actions strong {
+  font-size: 18px;
+}
+.bs-actions span {
+  flex: 1;
+}
+.bs-start svg,
+.bs-setup label span {
+  color: var(--accent);
+}
+.bs-more {
+  margin-top: 22px;
+}
+.bs-more button {
+  width: 100%;
+  padding: 16px 6px;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  text-align: left;
+  white-space: normal;
+}
+.bs-more button svg:last-child {
+  margin-left: auto;
+}
+.bs-actions button:hover,
+.bs-actions button[aria-expanded='true'],
+.bs-more button:hover {
+  background: var(--tint);
+  border-color: var(--accent);
+}
+.bs-setup,
+.bs-more section {
+  padding: 18px;
+  margin-top: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.bs-setup,
+.bs-resume label {
+  flex-wrap: wrap;
+}
+.bs-resume {
+  margin: 0 0 18px;
+}
+.bs-start input,
+.bs-start select {
+  max-width: 100%;
+  min-width: 0;
+}
+.bs-setup small {
+  flex-basis: 100%;
+}
+.bs-more code {
+  display: block;
+  padding: 14px;
+  background: var(--bg);
+  border-radius: 6px;
+}
+@media (max-width: 600px) {
+  .bs-actions {
+    grid-template-columns: 1fr;
+  }
+  .bs-actions button {
+    padding: 16px;
+    gap: 6px;
+  }
+  .bs-intro {
+    font-size: 16px;
+  }
+  .bs-intro > div {
+    gap: 5px;
+  }
+}
+.bs-actions span {
+  font-weight: 400;
+  font-size: 14px;
+}
+@media (max-width: 600px) {
+  .bs-start {
+    padding-top: 20px;
+    padding-bottom: 20px;
+  }
+  .bs-intro {
+    margin-bottom: 24px;
+  }
+  .bs-start > p {
+    margin-bottom: 16px;
+    font-size: 15px;
+  }
+  .bs-actions {
+    gap: 12px;
+  }
+  .bs-more {
+    margin-top: 14px;
+  }
+}

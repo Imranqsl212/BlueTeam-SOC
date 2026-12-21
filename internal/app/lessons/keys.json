@@ -1,0 +1,18 @@
+{
+  "export":{
+    "evidence":["e05","e06","e07","e08"],"conclusion":1,"check":0,
+    "hint":"Compare the parent process names. Follow the process instance that recorded both a file creation and a name lookup.",
+    "explanation":"e05 started the viewer, which e06 identifies as its parent. The e06 process also appears in e07 and e08. Those events record a file creation and a DNS query. They establish neither a completed connection nor transfer. Check authorized network or proxy logs. Only e06 requires review in this exercise. e03 and e04 are labeled routine. These labels describe review priority, leaving compromise unresolved.",
+    "labels":{"e03":false,"e04":false,"e06":true}
+  },
+  "maintenance":{
+    "evidence":["m4","m1","m5","m3"],"conclusion":2,"check":1,
+    "hint":"Match the change ID and job name across the records, then check the parent and child process IDs.",
+    "explanation":"m4 records approval for a cache refresh from 02:00 to 02:15 UTC. The scheduled runner in m1 launched m5 inside that window. m3 records a successful exit for the same process and change. This supports a benign maintenance explanation. Compare the binary digest against the approved record to confirm integrity. The separate notification process in m2 is unrelated."
+  },
+  "authentication":{
+    "evidence":["a3","a4","a1"],"conclusion":0,"check":2,
+    "hint":"Compare the accounts on the sign-in events. Check which source was collecting during each interval.",
+    "explanation":"a3 records a failed sign-in for trainee-7. The collector stopped at a4 and resumed at a1. The successful login in a2 belongs to another account. The gap prevents a conclusion about a later session for trainee-7. Review the identity provider and session records for the missing interval."
+  }
+}

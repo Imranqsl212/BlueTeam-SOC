@@ -1,0 +1,154 @@
+.team-admin {
+  margin: 20px 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.team-toggle {
+  color: var(--accent);
+}
+.team-admin #team-tools {
+  border-top: 1px solid var(--line);
+  margin-top: 14px;
+  padding-block: 12px;
+}
+.team-line,
+.team-buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.team-line {
+  justify-content: space-between;
+  margin-block: 10px;
+  gap: 12px;
+}
+.team-admin form.team-line {
+  justify-content: start;
+  align-items: end;
+}
+.team-admin button[aria-pressed='true'] {
+  background: var(--tint);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.team-admin td,
+.team-admin th {
+  text-align: left;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.team-admin table {
+  font-size: 13px;
+  border-collapse: collapse;
+  width: 100%;
+  min-width: 560px;
+}
+.team-admin thead {
+  color: var(--muted);
+  background: var(--panel);
+}
+.team-admin tbody tr:hover {
+  background: var(--panel);
+}
+.team-scroll {
+  overflow: auto;
+  max-height: 350px;
+}
+.team-admin small,
+.team-admin time {
+  color: var(--muted);
+  font-size: 12px;
+}
+.team-admin label {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.team-admin :is(input, select) {
+  color: var(--text);
+  min-height: 34px;
+}
+.team-admin input[type='number'] {
+  width: 136px;
+}
+.team-admin .team-ack {
+  display: flex;
+  align-items: center;
+  color: var(--text);
+  margin-bottom: 10px;
+}
+.team-admin p {
+  font-size: 13px;
+  margin: 10px 0;
+}
+.team-box {
+  padding: 16px;
+  background: var(--panel);
+  border-radius: 8px;
+  margin-block: 14px;
+}
+.team-admin .team-danger,
+.team-admin [role='alert'] {
+  color: var(--danger);
+}
+.team-admin .team-danger {
+  border-color: currentColor;
+}
+.team-admin .team-active,
+.team-admin [role='status'] {
+  color: var(--accent);
+}
+.team-admin .team-blocked {
+  color: var(--warn);
+}
+.team-entry {
+  border-top: 1px solid var(--line);
+  padding: 10px 0 15px;
+}
+.team-entry small {
+  display: block;
+  margin-top: 8px;
+}
+.team-entry code {
+  font-size: 12px;
+}
+.team-entry .team-line {
+  margin-top: 0;
+}
+.team-integrity-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  margin: 12px 0;
+  border: 1px solid var(--line);
+  background: var(--line);
+}
+.team-integrity-summary > div {
+  padding: 10px 12px;
+  background: var(--panel);
+}
+.team-integrity-summary dt,
+.team-integrity-summary dd {
+  margin: 0;
+}
+.team-integrity-summary dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.team-integrity-summary dd {
+  margin-top: 3px;
+  font-weight: 600;
+  text-transform: capitalize;
+}
+.team-integrity td small {
+  display: block;
+  margin-top: 3px;
+  max-width: 62ch;
+}
+@media (max-width: 680px) {
+  .team-integrity-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

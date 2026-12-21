@@ -1,0 +1,2 @@
+{"ts":1773133240.123456789,"uid":"CTestOne","id.orig_h":"192.0.2.90","id.orig_p":49300,"id.resp_h":"198.51.100.55","id.resp_p":443,"proto":"tcp","conn_state":"S0","orig_bytes":0,"sensor":"lab-north","additional":"synthetic"}
+{"ts":1773133241,"uid":"CTestTwo","id.orig_h":"2001:db8::7","id.orig_p":49400,"id.resp_h":"2001:db8::53","id.resp_p":53,"proto":"udp","conn_state":"SF","service":"dns","orig_bytes":77,"resp_bytes":103,"sensor":"lab-north"}

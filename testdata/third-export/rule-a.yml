@@ -1,0 +1,13 @@
+title: Ledger export in the training workspace
+id: b68a5056-8d28-4fef-91cf-8ae515478f9c
+status: experimental
+description: Detect the fictional export process in the offline training case.
+author: Demo team
+logsource:
+    product: windows
+    category: process_creation
+detection:
+    selection:
+        Image|endswith: '\LedgerExport.exe'
+    condition: selection
+level: low

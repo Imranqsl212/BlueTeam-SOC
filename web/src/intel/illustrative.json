@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "kind": "domain",
+      "value": "reports.example.invalid",
+      "source": "Illustrative training inventory",
+      "retrieved_at": "2026-03-10T09:05:00Z",
+      "expires_at": "2027-03-10T09:05:00Z",
+      "confidence": 80,
+      "signal": "expected"
+    },
+    {
+      "kind": "domain",
+      "value": "reports.example.invalid",
+      "source": "Illustrative training review",
+      "retrieved_at": "2026-03-10T09:10:00Z",
+      "expires_at": "2027-03-10T09:05:00Z",
+      "confidence": 40,
+      "signal": "unexpected"
+    }
+  ]
+}

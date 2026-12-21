@@ -1,0 +1,616 @@
+{
+  "schema_version": 1,
+  "as_of": "2026-12-19",
+  "maturities": ["PLANNED", "PARTIAL", "FIXTURE_ONLY", "BUILT_ONLY", "VERIFIED_LOCAL", "VERIFIED_LIVE"],
+  "records": [
+    {
+      "component": "browser",
+      "os": "macos",
+      "architecture": "arm64",
+      "target": "Chromium browser client on macOS ARM64",
+      "maturity": "VERIFIED_LOCAL",
+      "checked_on": "2026-12-19",
+      "evidence": [
+        {
+          "kind": "executable_check",
+          "path": "tests/browser/journey.mjs"
+        },
+        {
+          "kind": "status_record",
+          "path": "docs/STATUS.md"
+        }
+      ],
+      "limitations": [
+        "Verified with local Chromium against loopback services and synthetic data only.",
+        "No Safari, Firefox or native mobile session was measured."
+      ]
+    },
+    {
+      "component": "browser",
+      "os": "linux",
+      "architecture": "arm64",
+      "target": "Chromium browser client on Linux ARM64",
+      "maturity": "PARTIAL",
+      "checked_on": "2026-12-18",
+      "evidence": [
+        {
+          "kind": "platform_record",
+          "path": "docs/linux.md"
+        }
+      ],
+      "limitations": [
+        "The recorded Chromium run predates the current candidate changes and is not current verification.",
+        "A native candidate rerun remains required."
+      ]
+    },
+    {
+      "component": "browser",
+      "os": "linux",
+      "architecture": "x86_64",
+      "target": "Browser client on Linux x86-64",
+      "maturity": "PLANNED",
+      "checked_on": "2026-12-18",
+      "evidence": [
+        {
+          "kind": "status_record",
+          "path": "docs/supported-platforms.md"
+        }
+      ],
+      "limitations": ["No browser journey has been run on Linux x86-64 for this source tree."]
+    },
+    {
+      "component": "browser",
+      "os": "windows",
+      "architecture": "x86_64",
+      "target": "Browser client on Windows x86-64",
+      "maturity": "PLANNED",
+      "checked_on": "2026-12-18",
+      "evidence": [
+        {
+          "kind": "status_record",
+          "path": "docs/supported-platforms.md"
+        }
+      ],
+      "limitations": ["No browser journey has been run on Windows x86-64."]
+    },
+    {
+      "component": "browser",
+      "os": "other",
+      "architecture": "various",
+      "target": "Other browser, OS, and architecture combinations",
+      "maturity": "BUILT_ONLY",
+      "checked_on": "2026-12-18",
+      "evidence": [
+        {
+          "kind": "implementation",
+          "path": "web/src/main.tsx"
+        }
+      ],
+      "limitations": [
+        "Responsive client code exists, but no additional browser, OS, or architecture combination was exercised.",
+        "A successful web build is not runtime compatibility evidence."
+      ]
+    },
+    {
+      "component": "lite",
+      "os": "macos",
+      "architecture": "arm64",
+      "target": "Lite server on macOS ARM64",
+      "maturity": "VERIFIED_LOCAL",
+      "checked_on": "2026-12-19",
+      "evidence": [
+        {
+          "kind": "executable_check",
+          "path": "integration_test.go"
+        },
+        {
+          "kind": "executable_check",
+          "path": "tests/browser/journey.mjs"
+        },
+        {
+          "kind": "status_record",
+          "path": "docs/STATUS.md"
+        }
+      ],
+      "limitations": [
+        "Verification used loopback services, temporary storage, and synthetic data on the active development Mac.",
+        "This does not establish support for a signed installer or an always-on remote deployment."
+      ]
+    },
+    {
+      "component": "lite",
+      "os": "linux",
+      "architecture": "arm64",
+      "target": "Lite server on Linux ARM64",
+      "maturity": "PARTIAL",
+      "checked_on": "2026-12-19",
+      "evidence": [
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        },
+        {
+          "kind": "status_record",
+          "path": "docs/STATUS.md"
+        }
+      ],
+      "limitations": [
+        "HTTP, import, SSE and restart checked in a network-isolated container on Debian 12 ARM64.",
+        "No native x86-64 host, system service or browser in the guest."
+      ]
+    },
+    {
+      "component": "lite",
+      "os": "linux",
+      "architecture": "x86_64",
+      "target": "Lite server on Linux x86-64",
+      "maturity": "PARTIAL",
+      "checked_on": "2026-12-19",
+      "evidence": [
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        },
+        {
+          "kind": "status_record",
+          "path": "docs/STATUS.md"
+        }
+      ],
+      "limitations": [
+        "HTTP, import, SSE and restart checked in a network-isolated container on Debian 12 ARM64 under x86-64 translation.",
+        "No native x86-64 host, system service or browser in the guest."
+      ]
+    },
+    {
+      "component": "lite",
+      "os": "windows",
+      "architecture": "x86_64",
+      "target": "Lite server on Windows x86-64",
+      "maturity": "BUILT_ONLY",
+      "checked_on": "2026-12-19",
+      "evidence": [
+        {
+          "kind": "status_record",
+          "path": "docs/STATUS.md"
+        },
+        {
+          "kind": "implementation",
+          "path": "lock_windows.go"
+        }
+      ],
+      "limitations": [
+        "Cross-built Windows x86-64 PE with CGO and SQLite. Native Lite startup and database reopening await a Windows runner."
+      ]
+    },
+    {
+      "component": "lite",
+      "os": "other",
+      "architecture": "various",
+      "target": "Lite server on other platforms",
+      "maturity": "PLANNED",
+      "checked_on": "2026-12-18",
+      "evidence": [
+        {
+          "kind": "status_record",
+          "path": "docs/supported-platforms.md"
+        }
+      ],
+      "limitations": ["No Lite support claim exists for other platforms."]
+    },
+    {
+      "component": "team",
+      "os": "macos",
+      "architecture": "arm64",
+      "target": "Team server on macOS ARM64",
+      "maturity": "VERIFIED_LOCAL",
+      "checked_on": "2026-12-19",
+      "evidence": [
+        {
+          "kind": "executable_check",
+          "path": "tests/browser/team.mjs"
+        },
+        {
+          "kind": "executable_check",
+          "path": "tests/browser/team-fleet.mjs"
+        },
+        {
+          "kind": "status_record",
+          "path": "docs/STATUS.md"
+        }
+      ],
+      "limitations": [
+        "Temporary PostgreSQL, four analyst roles and authenticated Fleet on a single trusted host. Check the dated run before relying on a newer build.",
+        "No internet-facing management console, organizational sign-on, multi-host failover or production capacity certification."
+      ]
+    },
+    {
+      "component": "team",
+      "os": "linux",
+      "architecture": "arm64",
+      "target": "Team server on Linux ARM64",
+      "maturity": "PARTIAL",
+      "checked_on": "2026-12-18",
+      "evidence": [
+        {
+          "kind": "platform_record",
+          "path": "docs/linux.md"
+        }
+      ],
+      "limitations": [
+        "The disposable Ubuntu and PostgreSQL evidence predates the current candidate changes.",
+        "A fresh native candidate run and authenticated TLS network-profile test remain required."
+      ]
+    },
+    {
+      "component": "team",
+      "os": "linux",
+      "architecture": "x86_64",
+      "target": "Team server on Linux x86-64",
+      "maturity": "PLANNED",
+      "checked_on": "2026-12-18",
+      "evidence": [
+        {
+          "kind": "status_record",
+          "path": "docs/supported-platforms.md"
+        }
+      ],
+      "limitations": [
+        "No Linux x86-64 Team deployment, PostgreSQL recovery, or role-isolation run has been completed."
+      ]
+    },
+    {
+      "component": "team",
+      "os": "windows",
+      "architecture": "x86_64",
+      "target": "Team server on Windows x86-64",
+      "maturity": "PLANNED",
+      "checked_on": "2026-12-18",
+      "evidence": [
+        {
+          "kind": "status_record",
+          "path": "docs/supported-platforms.md"
+        }
+      ],
+      "limitations": [
+        "A native Windows Team server is unsupported and has no deployment or recovery evidence."
+      ]
+    },
+    {
+      "component": "team",
+      "os": "other",
+      "architecture": "various",
+      "target": "Team server on other platforms",
+      "maturity": "PLANNED",
+      "checked_on": "2026-12-18",
+      "evidence": [
+        {
+          "kind": "status_record",
+          "path": "docs/supported-platforms.md"
+        }
+      ],
+      "limitations": [
+        "No other native Team platform is claimed, and no public network profile is verified."
+      ]
+    },
+    {
+      "component": "cli",
+      "os": "macos",
+      "architecture": "arm64",
+      "target": "Blue SOC CLI on macOS ARM64",
+      "maturity": "VERIFIED_LOCAL",
+      "checked_on": "2026-12-19",
+      "evidence": [
+        {
+          "kind": "executable_check",
+          "path": "integration_test.go"
+        },
+        {
+          "kind": "executable_check",
+          "path": "internal/app/sync_follow_test.go"
+        },
+        {
+          "kind": "status_record",
+          "path": "docs/STATUS.md"
+        }
+      ],
+      "limitations": [
+        "Commands were exercised locally with synthetic files and temporary databases.",
+        "No remote enrollment, native installer lifecycle, or external connector was verified."
+      ]
+    },
+    {
+      "component": "cli",
+      "os": "linux",
+      "architecture": "arm64",
+      "target": "Blue SOC CLI on Linux ARM64",
+      "maturity": "PARTIAL",
+      "checked_on": "2026-12-19",
+      "evidence": [
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        },
+        {
+          "kind": "status_record",
+          "path": "docs/STATUS.md"
+        }
+      ],
+      "limitations": [
+        "The server start command ran in the guest. The separate soc-observe program was built only. No upgraded CLI package was executed."
+      ]
+    },
+    {
+      "component": "cli",
+      "os": "linux",
+      "architecture": "x86_64",
+      "target": "Blue SOC CLI on Linux x86-64",
+      "maturity": "BUILT_ONLY",
+      "checked_on": "2026-12-19",
+      "evidence": [
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        },
+        {
+          "kind": "status_record",
+          "path": "docs/STATUS.md"
+        }
+      ],
+      "limitations": [
+        "The server start command ran in the guest. The separate soc-observe program was built only. No upgraded CLI package was executed."
+      ]
+    },
+    {
+      "component": "cli",
+      "os": "windows",
+      "architecture": "x86_64",
+      "target": "Blue SOC CLI on Windows x86-64",
+      "maturity": "BUILT_ONLY",
+      "checked_on": "2026-12-19",
+      "evidence": [
+        {
+          "kind": "status_record",
+          "path": "docs/STATUS.md"
+        },
+        {
+          "kind": "implementation",
+          "path": "cmd/soc-observe/queue_windows.go"
+        }
+      ],
+      "limitations": [
+        "Windows CLI cross-build only. Native path, restore and connector behavior await a Windows runner."
+      ]
+    },
+    {
+      "component": "cli",
+      "os": "other",
+      "architecture": "various",
+      "target": "Blue SOC CLI on other platforms",
+      "maturity": "PLANNED",
+      "checked_on": "2026-12-18",
+      "evidence": [
+        {
+          "kind": "status_record",
+          "path": "docs/supported-platforms.md"
+        }
+      ],
+      "limitations": ["No CLI support claim exists for other platforms."]
+    },
+    {
+      "component": "rust_endpoint",
+      "os": "macos",
+      "architecture": "arm64",
+      "target": "Rust endpoint collector on macOS ARM64",
+      "maturity": "BUILT_ONLY",
+      "checked_on": "2026-12-19",
+      "evidence": [
+        {
+          "kind": "implementation",
+          "path": "endpoint/src/lib.rs"
+        },
+        {
+          "kind": "executable_check",
+          "path": "ops/agent/test_archive.py"
+        },
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        }
+      ],
+      "limitations": [
+        "The unsigned Rust collector is packaged. Its installer was exercised without starting the payload.",
+        "A synthetic spool in the browser proves file import only. Native collection requires a separately authorized isolated Mac."
+      ]
+    },
+    {
+      "component": "rust_endpoint",
+      "os": "linux",
+      "architecture": "arm64",
+      "target": "Rust endpoint collector on Linux ARM64",
+      "maturity": "PARTIAL",
+      "checked_on": "2026-12-19",
+      "evidence": [
+        {
+          "kind": "status_record",
+          "path": "docs/STATUS.md"
+        },
+        {
+          "kind": "implementation",
+          "path": "tests/browser/team-fleet.mjs"
+        }
+      ],
+      "limitations": [
+        "A real Rust collector delivered through its paired agent inside a networkless Linux ARM64 container. No independent machine or OS service was tested."
+      ]
+    },
+    {
+      "component": "rust_endpoint",
+      "os": "linux",
+      "architecture": "x86_64",
+      "target": "Rust endpoint collector on Linux x86-64",
+      "maturity": "PARTIAL",
+      "checked_on": "2026-12-19",
+      "evidence": [
+        {
+          "kind": "status_record",
+          "path": "docs/STATUS.md"
+        },
+        {
+          "kind": "implementation",
+          "path": "tests/browser/team-fleet.mjs"
+        }
+      ],
+      "limitations": [
+        "Linux x86-64 musl collector and agent delivered through translated execution in a Linux ARM64 container. A native x86-64 host remains untested."
+      ]
+    },
+    {
+      "component": "rust_endpoint",
+      "os": "windows",
+      "architecture": "x86_64",
+      "target": "Rust endpoint collector on Windows x86-64",
+      "maturity": "PLANNED",
+      "checked_on": "2026-12-19",
+      "evidence": [
+        {
+          "kind": "status_record",
+          "path": "docs/STATUS.md"
+        },
+        {
+          "kind": "implementation",
+          "path": "cmd/bluesoc-endpoint/main_windows.go"
+        }
+      ],
+      "limitations": [
+        "The Windows companion is written in Go. A Windows port of the Rust collector remains out of scope for this build."
+      ]
+    },
+    {
+      "component": "rust_endpoint",
+      "os": "other",
+      "architecture": "various",
+      "target": "Rust endpoint collector on other platforms",
+      "maturity": "PLANNED",
+      "checked_on": "2026-12-18",
+      "evidence": [
+        {
+          "kind": "status_record",
+          "path": "docs/supported-platforms.md"
+        }
+      ],
+      "limitations": ["No collector implementation or support claim exists for other platforms."]
+    },
+    {
+      "component": "package",
+      "os": "macos",
+      "architecture": "arm64",
+      "target": "Native package on macOS ARM64",
+      "maturity": "PARTIAL",
+      "checked_on": "2026-12-19",
+      "evidence": [
+        {
+          "kind": "executable_check",
+          "path": "cmd/bluesoc-setup/main_test.go"
+        },
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        }
+      ],
+      "limitations": [
+        "The endpoint installer ran install, verify and removal in a disposable directory. The collector was never started.",
+        "No signed or notarized desktop installer. The Lite package runs as a standalone executable."
+      ]
+    },
+    {
+      "component": "package",
+      "os": "linux",
+      "architecture": "arm64",
+      "target": "Native package on Linux ARM64",
+      "maturity": "PARTIAL",
+      "checked_on": "2026-12-19",
+      "evidence": [
+        {
+          "kind": "executable_check",
+          "path": "ops/agent/verify_linux.py"
+        },
+        {
+          "kind": "executable_check",
+          "path": "cmd/bluesoc-setup/recovery_test.go"
+        },
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        }
+      ],
+      "limitations": [
+        "Unsigned agent setup, offline upgrade and rollback were exercised in a disposable container on ARM64.",
+        "No native distribution package manager, desktop installer or publisher signature was tested."
+      ]
+    },
+    {
+      "component": "package",
+      "os": "linux",
+      "architecture": "x86_64",
+      "target": "Native package on Linux x86-64",
+      "maturity": "PARTIAL",
+      "checked_on": "2026-12-19",
+      "evidence": [
+        {
+          "kind": "executable_check",
+          "path": "ops/agent/verify_linux.py"
+        },
+        {
+          "kind": "executable_check",
+          "path": "cmd/bluesoc-setup/recovery_test.go"
+        },
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        }
+      ],
+      "limitations": [
+        "Unsigned agent setup, offline upgrade and rollback were exercised in a disposable container under x86-64 translation on ARM64.",
+        "No native distribution package manager, desktop installer or publisher signature was tested."
+      ]
+    },
+    {
+      "component": "package",
+      "os": "windows",
+      "architecture": "x86_64",
+      "target": "Native package on Windows x86-64",
+      "maturity": "BUILT_ONLY",
+      "checked_on": "2026-12-19",
+      "evidence": [
+        {
+          "kind": "status_record",
+          "path": "docs/STATUS.md"
+        },
+        {
+          "kind": "implementation",
+          "path": "ops/agent/platform.mjs"
+        }
+      ],
+      "limitations": [
+        "Unsigned standalone agent setup cross-built for Windows. There is no desktop installer, native runtime check, automatic service or code signature."
+      ]
+    },
+    {
+      "component": "package",
+      "os": "other",
+      "architecture": "various",
+      "target": "Native package on other platforms",
+      "maturity": "PLANNED",
+      "checked_on": "2026-12-18",
+      "evidence": [
+        {
+          "kind": "status_record",
+          "path": "docs/supported-platforms.md"
+        }
+      ],
+      "limitations": [
+        "No other native package is claimed; signing and notarization remain pending where applicable."
+      ]
+    }
+  ]
+}

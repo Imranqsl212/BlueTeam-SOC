@@ -1,0 +1,1368 @@
+openapi: 3.1.0
+info:
+  title: Blue SOC local API
+  version: 1.0.0
+  summary: Versioned, workspace-scoped API for the implemented local investigation path.
+  description: >-
+    The web client and API share the origin printed by `bluesoc serve`. Lite trusts local
+    callers by default. A configured access policy requires the bearer header described
+    below. Bearer values never belong in URLs. This document covers the current core
+    routes only; it does not claim a public network deployment.
+security:
+  - bearerAuth: []
+  - {}
+paths:
+  /health:
+    get:
+      operationId: getProcessHealth
+      summary: Check process and profile readiness.
+      security: []
+      responses:
+        '200':
+          description: The Lite process, or the Team process and its database, is ready.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProcessHealth'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/state:
+    get:
+      operationId: getWorkspaceState
+      summary: Load the permitted workspace and investigation state.
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+      responses:
+        '200':
+          description: Current workspace state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceState'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '408':
+          $ref: '#/components/responses/Timeout'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/events:
+    get:
+      operationId: searchEvents
+      summary: Search a bounded page of normalized events.
+      description: >-
+        Returns at most 100 events ordered by UTC event time then ID. Reuse `next` as
+        `cursor` with the exact same filters. Empty `next` means the end. The response
+        describes only the requested workspace and does not imply completeness of an
+        unavailable source.
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+        - $ref: '#/components/parameters/EventHost'
+        - $ref: '#/components/parameters/EventUser'
+        - $ref: '#/components/parameters/EventProcess'
+        - $ref: '#/components/parameters/EventKind'
+        - $ref: '#/components/parameters/EventDevice'
+        - $ref: '#/components/parameters/EventRule'
+        - $ref: '#/components/parameters/EventSource'
+        - $ref: '#/components/parameters/EventID'
+        - $ref: '#/components/parameters/EventFrom'
+        - $ref: '#/components/parameters/EventTo'
+        - $ref: '#/components/parameters/EventText'
+        - $ref: '#/components/parameters/EventOrder'
+        - $ref: '#/components/parameters/SearchCursor'
+      responses:
+        '200':
+          description: One bounded event page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '408':
+          $ref: '#/components/responses/Timeout'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/events/detail:
+    get:
+      operationId: getEventEvidence
+      summary: Read one normalized event and its original record.
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+        - name: id
+          in: query
+          required: true
+          description: Exact external event ID.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 512
+      responses:
+        '200':
+          description: Normalized and original evidence.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '408':
+          $ref: '#/components/responses/Timeout'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/session:
+    get:
+      operationId: readTeamSession
+      summary: Recheck the active Team grant. Returns the current workspace and actor.
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+      responses:
+        '200':
+          description: The active Team actor and workspace.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [workspace, actor]
+                properties:
+                  workspace: { type: string }
+                  actor: { type: string }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/fleet:
+    get:
+      operationId: listFleetDevices
+      summary: Read authorized devices and health on the primary Fleet receiver.
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+        - name: limit
+          in: query
+          description: Omit all query parameters for the unpaged list.
+          schema: { type: integer, minimum: 1, maximum: 500 }
+        - name: active_alias
+          in: query
+          description: Standalone exact match for one active alias, excluding all revoked devices. Must match the supported Fleet alias syntax.
+          schema: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$' }
+        - name: after_alias
+          in: query
+          description: Use the prior next_alias together with next_id and a limit.
+          schema: { type: string }
+        - name: after_id
+          in: query
+          schema: { type: string }
+        - name: X-Fleet-Grant-SHA256
+          in: header
+          description: >-
+            Optional SHA-256 of the 64-character grant token. Use only with one
+            active_alias query and as an administrator under an access policy.
+            The response reports whether this exact unspent grant is still
+            pending. Repeated header values are rejected. The device list
+            remains alias-scoped and can contain a device from a replacement
+            grant. The raw token and digest are never echoed. Responses use
+            Cache-Control: no-store.
+          schema: { type: string, pattern: '^[a-f0-9]{64}$' }
+      responses:
+        '200':
+          description: Device list with per-device status, counts and recent health.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [workspace, origin, devices, targets, at]
+                properties:
+                  workspace: { type: string }
+                  origin: { type: string }
+                  devices: { type: array, items: { type: object } }
+                  targets: { type: array, items: { type: object } }
+                  at: { type: string, format: date-time }
+                  grant_pending:
+                    type: boolean
+                    description: Present only when one valid X-Fleet-Grant-SHA256 header was supplied.
+                  has_more: { type: boolean }
+                  next_alias: { type: string }
+                  next_id: { type: string }
+        '400':
+          $ref: '#/components/responses/DeviceBadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/DeviceUnavailable'
+  /api/v1/fleet/grants:
+    post:
+      operationId: issueFleetGrant
+      summary: Create a ten-minute single-use grant for one authorized device.
+      description: >-
+        Only the configured receiver workspace accepts this operation. Requires an
+        administrator when an access policy is active. Use the primary local console.
+        A replacement invalidates the previous unused grant for that alias. Keep
+        the response private. The device redeems it on the separate TLS listener.
+        Check the device list before explicitly retrying an uncertain outcome.
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FleetGrantRequest' }
+      responses:
+        '200':
+          description: Grant issued and audited. The caller must transfer it privately.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FleetGrant' }
+        '400':
+          $ref: '#/components/responses/GrantBadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '408':
+          $ref: '#/components/responses/Timeout'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/GrantUnavailable'
+        '507':
+          $ref: '#/components/responses/StorageFull'
+  /api/v1/fleet/update:
+    post:
+      operationId: updateFleetLabels
+      summary: Replace group and tags on a registered device.
+      description: >-
+        Only the configured receiver workspace accepts this operation. Requires an
+        administrator when an access policy is active. Use the primary local console.
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FleetLabels' }
+      responses:
+        '200':
+          description: Change recorded.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FleetChange' }
+        '400':
+          $ref: '#/components/responses/DeviceBadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '408':
+          $ref: '#/components/responses/Timeout'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/DeviceUnavailable'
+        '507':
+          $ref: '#/components/responses/StorageFull'
+  /api/v1/fleet/revoke:
+    post:
+      operationId: revokeFleetDevice
+      summary: Revoke a device. Further authenticated delivery is denied.
+      description: >-
+        Only the configured receiver workspace accepts this operation. Requires an
+        administrator when an access policy is active. Use the primary local console.
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FleetIdentity' }
+      responses:
+        '200':
+          description: Change recorded.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FleetChange' }
+        '400':
+          $ref: '#/components/responses/DeviceBadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '408':
+          $ref: '#/components/responses/Timeout'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/DeviceUnavailable'
+        '507':
+          $ref: '#/components/responses/StorageFull'
+  /api/v1/fleet/version:
+    post:
+      operationId: setFleetVersionTarget
+      summary: Record an advisory semantic version for an OS and architecture, or clear it. This sends no command to a device.
+      description: >-
+        Only the configured receiver workspace accepts this operation. Requires an
+        administrator when an access policy is active. Use the primary local console.
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FleetTarget' }
+      responses:
+        '200':
+          description: Change recorded.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FleetChange' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '408':
+          $ref: '#/components/responses/Timeout'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '507':
+          $ref: '#/components/responses/StorageFull'
+  /api/v1/ingestion/health:
+    get:
+      operationId: getIngestionHealth
+      summary: Read persisted workspace ingestion health.
+      description: >-
+        `checkpointed` means a file cursor exists. It does not prove that a source process
+        is currently connected. Missing timing fields are unavailable, not zero.
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+        - name: recent
+          in: query
+          description: Include a compact list ordered by newest receipt first, at the same cursor.
+          schema: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        '200':
+          description: Persisted ingestion measurements from one read-only snapshot.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IngestionHealth'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '408':
+          $ref: '#/components/responses/Timeout'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/live:
+    get:
+      operationId: streamWorkspaceEvents
+      summary: Resume and follow committed workspace events over SSE.
+      description: >-
+        The server emits `telemetry`, `access-revoked`, or `unavailable` events. Each
+        telemetry envelope has an opaque, workspace-scoped cursor. Send the last cursor
+        in `Last-Event-ID` or URL-encoded `after`, but not both with different values.
+        Authentication remains in the Authorization header; never place it in a query.
+        A cursor that no longer belongs to this workspace snapshot returns 409 and
+        requires explicit resynchronization.
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+        - name: Last-Event-ID
+          in: header
+          required: false
+          description: Opaque cursor from the last committed SSE envelope.
+          schema:
+            $ref: '#/components/schemas/LiveCursor'
+        - name: after
+          in: query
+          required: false
+          description: Fetch-compatible alternative to `Last-Event-ID`; not an access token.
+          schema:
+            $ref: '#/components/schemas/LiveCursor'
+      responses:
+        '200':
+          description: Bounded, resumable event stream with heartbeat comments.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                description: SSE frames carrying LiveEnvelope JSON in telemetry data fields.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/imports:
+    post:
+      operationId: importLocalRecords
+      summary: Import a bounded local text payload.
+      description: >-
+        Lite only. A new import creates an isolated local workspace; append is restricted
+        to the same local source. Input is limited to 16 MiB and unsupported formats fail
+        explicitly rather than being reinterpreted.
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ImportRequest'
+      responses:
+        '200':
+          description: Import result and explicit row accounting.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '408':
+          $ref: '#/components/responses/Timeout'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/cases/{id}/replay:
+    get:
+      operationId: replayCase
+      summary: Reconstruct a case at an inclusive event-time cutoff.
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+        - $ref: '#/components/parameters/CaseID'
+        - name: version
+          in: query
+          description: Select evidence at this decision revision in a Team live workspace.
+          schema: { type: integer, minimum: 1 }
+        - name: until
+          in: query
+          required: false
+          description: Inclusive RFC3339 timestamp. Omit for the complete case.
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: Events, alerts, graph, and findings valid at the cutoff.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReplayView'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '408':
+          $ref: '#/components/responses/Timeout'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/preview:
+    post:
+      operationId: previewRuleRevision
+      summary: Compare a candidate rule against immutable case evidence.
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PreviewRequest'
+      responses:
+        '200':
+          description: Added, retained, and removed matches with predicate traces.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RulePreview'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '408':
+          $ref: '#/components/responses/Timeout'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/tests:
+    post:
+      operationId: saveRegressionTest
+      summary: Save reviewed positives and routine negatives on a frozen snapshot.
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegressionTestInput'
+      responses:
+        '200':
+          description: Stable saved regression descriptor.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegressionTest'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '408':
+          $ref: '#/components/responses/Timeout'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/tests/{id}/run:
+    post:
+      operationId: runRegressionTest
+      summary: Run a saved regression against its frozen evidence.
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+        - $ref: '#/components/parameters/TestID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                rule:
+                  type: string
+                  minLength: 1
+                  maxLength: 16384
+                  description: Optional candidate in the supported Sigma subset. Maximum 16 KiB UTF-8. Omit to use the saved revision. Neither operation changes the saved test.
+      responses:
+        '200':
+          description: Exact matches, misses, unexpected matches, and pass state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegressionResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '408':
+          $ref: '#/components/responses/Timeout'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/bundles/preview:
+    post:
+      operationId: previewRegressionBundle
+      summary: Produce a reviewable sanitized bundle string.
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BundlePreviewRequest'
+      responses:
+        '200':
+          description: Sanitized portable JSON for operator review.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BundleData'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '408':
+          $ref: '#/components/responses/Timeout'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/bundles/inspect:
+    post:
+      operationId: inspectRegressionBundle
+      summary: Validate a portable bundle without creating a workspace.
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BundleData'
+      responses:
+        '200':
+          description: Event count and reviewed labels from the valid bundle.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BundleInspection'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '408':
+          $ref: '#/components/responses/Timeout'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/bundles/open:
+    post:
+      operationId: openRegressionBundle
+      summary: Reopen a validated bundle in a fresh review workspace.
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BundleData'
+      responses:
+        '200':
+          description: New review workspace, saved test, and reproduced matches.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BundleOpenResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '408':
+          $ref: '#/components/responses/Timeout'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/questions:
+    post:
+      operationId: answerCaseQuestionDeterministically
+      summary: Answer one bounded case question with verified evidence.
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuestionRequest'
+      responses:
+        '200':
+          description: Deterministic answer with supporting and counter evidence.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuestionAnswer'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '408':
+          $ref: '#/components/responses/Timeout'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/questions/model:
+    post:
+      operationId: answerCaseQuestionWithLocalModel
+      summary: Ask the configured local model selector, then verify its evidence choice.
+      description: >-
+        This route is unavailable unless an operator explicitly configured a local model
+        for this workspace. It does not authorize actions and returns unknown monetary
+        cost when the local service provides none.
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuestionRequest'
+      responses:
+        '200':
+          description: Verified answer and optional measured local-model usage.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuestionAnswer'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '408':
+          $ref: '#/components/responses/Timeout'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque
+      description: Optional in default Lite; required when an access policy is configured. Never use a query parameter.
+  parameters:
+    Workspace:
+      name: X-Workspace
+      in: header
+      required: true
+      description: Exact workspace selected by the authorized operator.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 512
+    CaseID:
+      name: id
+      in: path
+      required: true
+      description: Exact case ID from the scoped workspace state.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 512
+    TestID:
+      name: id
+      in: path
+      required: true
+      description: Exact saved regression test ID.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 512
+    EventHost:
+      name: host
+      in: query
+      schema: { type: string, maxLength: 512 }
+    EventUser:
+      name: user
+      in: query
+      schema: { type: string, maxLength: 512 }
+    EventProcess:
+      name: proc
+      in: query
+      schema: { type: string, maxLength: 512 }
+    EventDevice:
+      name: device
+      in: query
+      description: Exact normalized device ID in event.attrs.device_id.
+      schema: { type: string, maxLength: 512 }
+    EventRule:
+      name: rule
+      in: query
+      description: Exact rule ID. Only events which triggered an alert in the active workspace match.
+      schema: { type: string, maxLength: 512 }
+    EventSource:
+      name: source
+      in: query
+      description: Exact normalized event source.
+      schema: { type: string, maxLength: 512 }
+    EventKind:
+      name: kind
+      in: query
+      schema: { type: string, maxLength: 512 }
+    EventID:
+      name: id
+      in: query
+      schema: { type: string, maxLength: 512 }
+    EventFrom:
+      name: from
+      in: query
+      schema: { type: string, format: date-time }
+    EventTo:
+      name: to
+      in: query
+      schema: { type: string, format: date-time }
+    EventText:
+      name: q
+      in: query
+      schema: { type: string, maxLength: 512 }
+    EventOrder:
+      name: order
+      in: query
+      description: Sort by UTC timestamp and ID in the same direction. Keep this setting across pages.
+      schema: { type: string, enum: [asc, desc], default: asc }
+    SearchCursor:
+      name: cursor
+      in: query
+      description: Opaque cursor returned as `next` for the exact same filters.
+      schema: { type: string }
+  responses:
+    BadRequest:
+      description: Invalid or unsupported input.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: Missing or invalid bearer credential when access policy is active.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: Origin, workspace, role, or policy denies the request.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Object is absent from this workspace.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Timeout:
+      description: Operation was cancelled or exceeded its bounded deadline.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: Cursor, snapshot, or revision is stale and requires explicit refresh.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unavailable:
+      description: Required Team store or explicitly configured local provider is unavailable.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    StorageFull:
+      description: Storage limit reached. Check available space before retrying.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    DeviceBadRequest:
+      description: Invalid device, labels or cursor, or an attempt to update a revoked device.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/DeviceError' }
+    DeviceUnavailable:
+      description: >-
+        A registry or store is unavailable. If device_audit_unavailable is present,
+        the registry change already took effect. Refresh Fleet and check the local store.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/DeviceError' }
+    GrantBadRequest:
+      description: Invalid device preferences or a conflicting active alias.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/GrantError' }
+    GrantUnavailable:
+      description: Registry, audit or Team store unavailable. Check status before issuing a replacement.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/GrantError' }
+  schemas:
+    DeviceError:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error: { type: string }
+        code:
+          type: string
+          enum: [device_invalid, device_revoked, registry_unavailable, device_audit_unavailable]
+    GrantError:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error: { type: string }
+        code:
+          type: string
+          enum: [grant_invalid, alias_conflict, registry_unavailable, grant_audit_unavailable]
+    FleetPlatform:
+      type: object
+      required: [os, arch]
+      properties:
+        os: { type: string, enum: [linux, macos, windows] }
+        arch: { type: string, enum: [amd64, arm64] }
+    FleetSpec:
+      allOf:
+        - $ref: '#/components/schemas/FleetPlatform'
+        - type: object
+          required: [profile, alias]
+          properties:
+            profile: { type: string, enum: [minimal, standard, advanced, custom] }
+            alias: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$' }
+    FleetMetadata:
+      type: object
+      properties:
+        group:
+          type: string
+          maxLength: 64
+          description: Up to 64 UTF-8 bytes, without outer whitespace or control characters.
+        tags:
+          type: array
+          maxItems: 16
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 1
+            maxLength: 64
+            description: At most 64 UTF-8 bytes, without outer whitespace or control characters.
+    FleetGrantRequest:
+      allOf:
+        - $ref: '#/components/schemas/FleetSpec'
+        - $ref: '#/components/schemas/FleetMetadata'
+      unevaluatedProperties: false
+    FleetGrant:
+      allOf:
+        - $ref: '#/components/schemas/FleetSpec'
+        - type: object
+          required: [origin, ca_pem, token, expires_at, expected_device_id]
+          properties:
+            origin: { type: string, format: uri }
+            ca_pem: { type: string }
+            expected_device_id:
+              type: string
+              pattern: '^[a-f0-9]{32}$'
+              readOnly: true
+              description: Compare with the registered ID. A matching alias alone cannot verify enrollment. This is not an access credential.
+            token:
+              type: string
+              pattern: '^[a-f0-9]{64}$'
+              readOnly: true
+              description: Single-use secret. Keep out of URLs and logs.
+            expires_at: { type: string, format: date-time }
+      unevaluatedProperties: false
+    FleetIdentity:
+      type: object
+      required: [id]
+      properties:
+        id: { type: string, pattern: '^[a-f0-9]{32}$' }
+    FleetLabels:
+      allOf:
+        - $ref: '#/components/schemas/FleetIdentity'
+        - $ref: '#/components/schemas/FleetMetadata'
+      unevaluatedProperties: false
+    FleetTarget:
+      allOf:
+        - $ref: '#/components/schemas/FleetPlatform'
+        - type: object
+          required: [version]
+          properties:
+            version:
+              type: string
+              maxLength: 64
+              description: Semantic version. An empty string clears this platform target.
+      unevaluatedProperties: false
+    FleetChange:
+      type: object
+      required: [ok]
+      properties:
+        ok: { const: true }
+      additionalProperties: false
+    Error:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error: { type: string }
+    ProcessHealth:
+      type: object
+      additionalProperties: false
+      required: [profile, status]
+      properties:
+        profile: { type: string, enum: [lite, team] }
+        status: { type: string, const: ready }
+    WorkspaceState:
+      type: object
+      description: Stable top-level fields plus current case, rule, and test payloads.
+      additionalProperties: true
+      required: [profile, actor, role, workspace, workspaces, cases, tests, summary]
+      properties:
+        profile: { type: string, enum: [lite, team] }
+        actor: { type: string }
+        role: { type: string, enum: [local, viewer, analyst, approver, admin] }
+        workspace: { type: string }
+        workspaces: { type: array, items: { type: string } }
+        team_live: { type: boolean, const: true }
+        fleet_workspace: { type: string }
+        can_create: { type: boolean }
+        local_model: { type: string }
+        cases: { type: array, items: { $ref: '#/components/schemas/Case' } }
+        tests: { type: array, items: { $ref: '#/components/schemas/RegressionTest' } }
+        summary: { $ref: '#/components/schemas/ImportSummary' }
+    Event:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          id,
+          workspace,
+          source,
+          host,
+          product,
+          user,
+          ts,
+          observed,
+          ingested,
+          kind,
+          proc,
+          parent,
+          attrs,
+          hash,
+          locator,
+          schema,
+        ]
+      properties:
+        id: { type: string }
+        workspace: { type: string }
+        source: { type: string }
+        host: { type: string }
+        product: { type: string }
+        user: { type: string }
+        ts: { type: string, format: date-time }
+        observed: { type: string, format: date-time }
+        ingested: { type: string, format: date-time }
+        original_ts: { type: string }
+        kind: { type: string }
+        proc: { type: string }
+        parent: { type: string }
+        attrs: { type: object, additionalProperties: true }
+        hash: { type: string }
+        locator: { type: string }
+        schema: { type: integer }
+    Alert:
+      type: object
+      additionalProperties: false
+      required: [id, event_id, rule_id, revision, reason]
+      properties:
+        id: { type: string }
+        event_id: { type: string }
+        rule_id: { type: string }
+        revision: { type: string }
+        reason: { type: string }
+    Case:
+      type: object
+      additionalProperties: true
+      required: [id, workspace, source, host, user, start, end, alerts, event_ids, version]
+      properties:
+        id: { type: string }
+        workspace: { type: string }
+        source: { type: string }
+        host: { type: string }
+        user: { type: string }
+        start: { type: string, format: date-time }
+        end: { type: string, format: date-time }
+        alerts: { type: array, items: { $ref: '#/components/schemas/Alert' } }
+        event_ids: { type: array, items: { type: string } }
+        version: { type: integer, minimum: 1 }
+        owner: { type: string }
+        disposition: { type: string }
+        notes: { type: array, items: { type: string } }
+    EventPage:
+      type: object
+      additionalProperties: true
+      required: [events, next]
+      properties:
+        events: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/Event' } }
+        next: { type: string }
+    EventDetail:
+      type: object
+      additionalProperties: false
+      required: [event, raw]
+      properties:
+        event: { $ref: '#/components/schemas/Event' }
+        raw: { type: string }
+    IngestionHealth:
+      type: object
+      additionalProperties: false
+      required: [workspace, source, state, event_count, alert_count, cursor, commit_count, last_summary]
+      properties:
+        workspace: { type: string }
+        source: { type: string }
+        state: { type: string, enum: [empty, observed, checkpointed] }
+        recent:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            required: [workspace, id, hash, ts, observed, ingested, kind, host, source]
+            properties:
+              workspace: { type: string }
+              id: { type: string }
+              hash: { type: string }
+              ts: { type: string, format: date-time }
+              observed: { type: string, format: date-time }
+              ingested: { type: string, format: date-time }
+              kind: { type: string }
+              host: { type: string }
+              source: { type: string }
+              process_name: { type: [string, 'null'] }
+        event_count: { type: integer, minimum: 0 }
+        alert_count: { type: integer, minimum: 0 }
+        cursor: { $ref: '#/components/schemas/LiveCursor' }
+        source_lines: { type: integer, minimum: 0 }
+        commit_count: { type: integer, minimum: 0 }
+        last_commit: { type: string, format: date-time }
+        last_event: { type: string, format: date-time }
+        last_observed: { type: string, format: date-time }
+        last_ingested: { type: string, format: date-time }
+        transport_latency_ms: { type: integer }
+        event_delay_ms: { type: integer }
+        last_summary: { $ref: '#/components/schemas/ImportSummary' }
+    LiveCursor:
+      type: string
+      description: Opaque server-issued cursor. `0` is the empty-workspace sentinel.
+      maxLength: 85
+    LiveEnvelope:
+      type: object
+      additionalProperties: false
+      required: [cursor, event, alerts]
+      properties:
+        cursor: { $ref: '#/components/schemas/LiveCursor' }
+        event: { $ref: '#/components/schemas/Event' }
+        alerts: { type: array, items: { $ref: '#/components/schemas/Alert' } }
+    ImportRequest:
+      type: object
+      additionalProperties: false
+      required: [data, source]
+      properties:
+        data: { type: string, minLength: 1, maxLength: 16777216 }
+        format:
+          {
+            type: string,
+            description: Empty or `jsonl`,
+            or one explicitly registered local reader format.,
+          }
+        source: { type: string }
+        host: { type: string }
+        product: { type: string }
+        user: { type: string }
+        append: { type: boolean, default: false }
+    ImportIssue:
+      type: object
+      additionalProperties: false
+      required: [line, kind, message]
+      properties:
+        line: { type: integer, minimum: 1 }
+        kind: { type: string }
+        message: { type: string }
+    ImportSummary:
+      type: object
+      additionalProperties: true
+      required: [accepted, duplicates, conflicts, invalid, issues]
+      properties:
+        accepted: { type: integer, minimum: 0 }
+        duplicates: { type: integer, minimum: 0 }
+        conflicts: { type: integer, minimum: 0 }
+        invalid: { type: integer, minimum: 0 }
+        issues: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/ImportIssue' } }
+    ImportResponse:
+      type: object
+      additionalProperties: false
+      required: [workspace, summary]
+      properties:
+        workspace: { type: string }
+        summary: { $ref: '#/components/schemas/ImportSummary' }
+    ReplayView:
+      type: object
+      additionalProperties: false
+      required: [events, alerts, nodes, edges, findings]
+      properties:
+        events: { type: array, items: { $ref: '#/components/schemas/Event' } }
+        alerts: { type: array, items: { $ref: '#/components/schemas/Alert' } }
+        nodes: { type: array, items: { type: object, additionalProperties: true } }
+        edges: { type: array, items: { type: object, additionalProperties: true } }
+        findings: { type: array, items: { type: object, additionalProperties: true } }
+    PreviewRequest:
+      type: object
+      additionalProperties: false
+      required: [case_id, rule]
+      properties:
+        case_id: { type: string }
+        rule: { type: string }
+    RulePreview:
+      type: object
+      additionalProperties: true
+      required: [base, candidate, removed, retained, added]
+      properties:
+        base: { type: object, additionalProperties: true }
+        candidate: { type: object, additionalProperties: true }
+        removed: { type: array, items: { type: string } }
+        retained: { type: array, items: { type: string } }
+        added: { type: array, items: { type: string } }
+    RegressionTestInput:
+      type: object
+      additionalProperties: false
+      required: [case_id, rule, positive, negative, snapshot]
+      properties:
+        case_id: { type: string }
+        rule: { type: string }
+        positive: { type: array, minItems: 1, uniqueItems: true, items: { type: string } }
+        negative: { type: array, uniqueItems: true, items: { type: string } }
+        snapshot: { type: string, pattern: '^[a-f0-9]{64}$' }
+    RegressionTest:
+      allOf:
+        - $ref: '#/components/schemas/RegressionTestInput'
+        - type: object
+          required: [id]
+          properties:
+            id: { type: string }
+    RegressionResult:
+      type: object
+      additionalProperties: false
+      required: [id, matches, missed, unexpected, pass]
+      properties:
+        id: { type: string }
+        matches: { type: array, items: { type: string } }
+        missed: { type: array, items: { type: string } }
+        unexpected: { type: array, items: { type: string } }
+        pass: { type: boolean }
+    BundlePreviewRequest:
+      type: object
+      additionalProperties: false
+      required: [id]
+      properties:
+        id: { type: string }
+    BundleData:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data: { type: string, description: One reviewed portable JSON document. }
+    BundleInspection:
+      type: object
+      additionalProperties: false
+      required: [count, positive, negative]
+      properties:
+        count: { type: integer, minimum: 1 }
+        positive: { type: array, items: { type: string } }
+        negative: { type: array, items: { type: string } }
+    BundleOpenResult:
+      type: object
+      additionalProperties: false
+      required: [workspace, test, matches]
+      properties:
+        workspace: { type: string }
+        test: { $ref: '#/components/schemas/RegressionTest' }
+        matches: { type: array, items: { type: string } }
+    QuestionRequest:
+      type: object
+      additionalProperties: false
+      required: [case_id, version, snapshot, question]
+      properties:
+        case_id: { type: string }
+        version: { type: integer, minimum: 1 }
+        snapshot: { type: string, pattern: '^[a-f0-9]{64}$' }
+        question: { type: string, enum: [lineage, contrast, gap, next] }
+    QuestionAnswer:
+      type: object
+      additionalProperties: true
+      required: [question, answer, evidence, counter, start, end, query, snapshot, provider]
+      properties:
+        question: { type: string }
+        answer: { type: string }
+        evidence: { type: array, items: { type: string } }
+        counter: { type: array, items: { type: string } }
+        start: { type: string, format: date-time }
+        end: { type: string, format: date-time }
+        query: { type: string }
+        snapshot: { type: string }
+        provider: { type: string }
+        usage: { type: object, additionalProperties: true }

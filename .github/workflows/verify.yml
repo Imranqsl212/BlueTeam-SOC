@@ -1,0 +1,101 @@
+name: Blue SOC verification
+
+'on':
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GOTOOLCHAIN: local
+  GOWORK: 'off'
+  GOVCS: '*:off'
+
+jobs:
+  rust:
+    name: Rust collector / synthetic unit tests and non-sampling CLI
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      RUSTUP_TOOLCHAIN: '1.88.0'
+      CARGO_NET_OFFLINE: 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Prepare compiler, formatter and linter
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt --component clippy --no-self-update
+      - run: cargo fmt --manifest-path endpoint/Cargo.toml --all -- --check
+      - run: cargo clippy --manifest-path endpoint/Cargo.toml --all-targets --offline --locked -- -D warnings
+      - run: cargo test --manifest-path endpoint/Cargo.toml --offline --locked --lib --test cli_boundaries
+
+  verify:
+    name: Lite, Team, browser and package checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.26.4'
+          cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.16.0'
+      - name: Check public documentation, attribution and source safeguards
+        run: |
+          node tests/release/public-docs.mjs
+          node tests/release/licenses.mjs --self-test
+          node tests/release/hygiene.mjs --self-test
+          node tests/release/hygiene.mjs
+          node tests/release/docs-links.mjs
+          node --check tests/browser/team-fleet.mjs
+          node --check tests/fleetlab/linux.mjs
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - run: make bootstrap
+      - run: |
+          python -m venv .work/forensics
+          .work/forensics/bin/python -m pip install --only-binary=:all: -r ops/requirements.txt
+          node_modules/.bin/playwright-core install --with-deps chromium
+      - name: Verify Lite and Team on a disposable local cluster
+        env:
+          BLUESOC_TEST_OLLAMA: ''
+          BLUESOC_TEST_MODEL: ''
+        run: |
+          export PATH="/usr/lib/postgresql/16/bin:$PATH"
+          export BROWSER_PATH="$(node -p "require('playwright-core').chromium.executablePath()")"
+          make verify-team
+      - name: Check races in local queues, private state, receivers and file readers
+        env:
+          GOPROXY: 'off'
+        run: go test -race -mod=readonly -p 2 -count=1 -timeout=5m ./cmd/bluesoc-agent ./cmd/bluesoc-setup ./internal/privatefs ./internal/wincollector ./internal/fleet ./internal/readers
+      - name: Compare the built CLI with the synthetic investigation results
+        env:
+          GOPROXY: 'off'
+          BLUE_SOC_TEST_ANALYTICS_CLI: '1'
+        run: go test -mod=readonly -count=1 -timeout=2m ./tests/analytics
+      - name: Check synthetic file delivery and stream recovery without a host collector
+        run: |
+          export BROWSER_PATH="$(node -p "require('playwright-core').chromium.executablePath()")"
+          node tests/browser/welcome.mjs bin/bluesoc
+          node tests/browser/endpoint-live.mjs
+          node tests/browser/live-operations.mjs
+          make verify-fleet-recovery
+      - name: Verify reviewed source contents and bind the SBOM to the source bytes
+        if: github.event_name == 'pull_request'
+        run: |
+          node tests/release/source-archive.mjs
+          make candidate-sbom
+      - run: sha256sum --check release/*.sha256
+      - name: Fail-closed source, SBOM, hygiene and gate audit
+        if: github.event_name == 'workflow_dispatch'
+        run: make release-audit

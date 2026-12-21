@@ -1,0 +1,2 @@
+2026-03-10T10:00:01.100+01:00 trainer sshd[876]: Failed password for invalid user guest from 192.0.2.41 port 52040 ssh2
+2026-03-10T09:00:42Z trainer sshd-session[904]: Accepted publickey for demo from 2001:db8::4 port 52041 ssh2

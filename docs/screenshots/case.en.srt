@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:03,000
+Three matches. One should stay.
+
+2
+00:00:03,000 --> 00:00:08,000
+What started this process?
+
+3
+00:00:08,000 --> 00:00:14,000
+Check the parent process.
+
+4
+00:00:14,000 --> 00:00:19,000
+Save the case as a test.
+
+5
+00:00:19,000 --> 00:00:25,000
+Catch the broken edit.
+
+6
+00:00:25,000 --> 00:00:31,000
+Run it locally with Blue SOC.

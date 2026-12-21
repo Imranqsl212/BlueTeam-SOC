@@ -1,0 +1,12 @@
+go run ./tests/perf
+Lite darwin/arm64 go1.26.4 cpu="Apple M1" logical_cpus=8 gomaxprocs=8 ram_bytes=8589934592
+buildmode=exe sqlite=3.50.4 engine=sigma-lite/1 mapping=event-attrs/1
+seed=42027 runs=1 per scale, serial, in-process HTTP, fresh SQLite per scale, <=10000 rows per workspace, one warm-up query per workspace, RSS is process high-water, -1 means unavailable
+{"Events":10000,"Workspaces":1,"Accepted":10000,"Duplicates":10000,"AlertsA":1000,"MatchesB":500,"StartupMS":5.393583,"ImportMS":276.692875,"RowsPerSecond":36141.154700857405,"RetryMS":173.030208,"EvalBMS":2.559875,"Queries":100,"P50MS":1.547041,"P95MS":1.759417,"DatabaseBytes":14430208,"ProcessPeakRSSBytes":87293952,"Failure":""}
+{"Events":100000,"Workspaces":10,"Accepted":100000,"Duplicates":100000,"AlertsA":10000,"MatchesB":5000,"StartupMS":1.958333,"ImportMS":2612.348582,"RowsPerSecond":38279.7306182778,"RetryMS":1747.9314139999997,"EvalBMS":28.934124,"Queries":100,"P50MS":1.569834,"P95MS":1.764667,"DatabaseBytes":145350656,"ProcessPeakRSSBytes":111443968,"Failure":""}
+
+GOCACHE=$PWD/.work/go-cache GOPROXY=off go run ./tests/perf -events 250000
+Lite darwin/arm64 go1.26.4 cpu="Apple M1" logical_cpus=8 gomaxprocs=8 ram_bytes=8589934592
+buildmode=exe sqlite=3.50.4 engine=sigma-lite/1 mapping=event-attrs/1
+seed=42027 runs=1 per scale, serial, in-process HTTP, fresh SQLite per scale, <=10000 rows per workspace, one warm-up query per workspace, RSS is process high-water, -1 means unavailable
+{"Events":250000,"Workspaces":25,"Accepted":250000,"Duplicates":250000,"AlertsA":25000,"MatchesB":12500,"StartupMS":5.536375,"ImportMS":6605.672753000001,"RowsPerSecond":37846.25871550497,"RetryMS":4380.413040999999,"EvalBMS":73.53195799999999,"Queries":100,"P50MS":1.563708,"P95MS":1.771417,"DatabaseBytes":366395392,"ProcessPeakRSSBytes":117637120,"Failure":""}

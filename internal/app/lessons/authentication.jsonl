@@ -1,0 +1,4 @@
+{"id":"a3","ts":"2026-03-20T14:10:00Z","kind":"login","user":"trainee-7","result":"failure"}
+{"id":"a1","ts":"2026-03-20T14:19:00Z","kind":"collection_resumed","stream":"sign-ins"}
+{"id":"a4","ts":"2026-03-20T14:11:00Z","kind":"collection_stopped","stream":"sign-ins"}
+{"id":"a2","ts":"2026-03-20T14:20:00Z","kind":"login","user":"trainee-2","result":"success"}

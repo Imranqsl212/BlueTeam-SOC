@@ -1,0 +1,55 @@
+name: Connector proposal or fixture
+description: Propose a specific read-only mapping using a synthetic input
+title: '[Connector] '
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use two invented rows, one valid and one malformed. Never post real logs, vendor exports, personal data, secrets, private URLs or grant files. See SECURITY.md for confidential reports.
+  - type: input
+    id: source
+    attributes:
+      label: Source, version and documented interface
+      description: Identify the record type and the analyst question it helps answer.
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Strongest check actually completed
+      options:
+        - Design only
+        - Synthetic example conversion
+        - Import of a synthetic file
+        - Follow of a temporary local file
+        - Authorized isolated integration
+    validations:
+      required: true
+  - type: textarea
+    id: fixture
+    attributes:
+      label: Original example and expected mapping
+      description: Describe a valid row and a malformed row, expected fields, time zone and which values must be omitted. Confirm how the example was created.
+    validations:
+      required: true
+  - type: textarea
+    id: permissions
+    attributes:
+      label: Read scope, retention and resource limits
+      description: Name required permissions, sensitive fields and maximum input size. Describe credential handling without providing a credential.
+    validations:
+      required: true
+  - type: textarea
+    id: cursor
+    attributes:
+      label: Identity, duplicates and recovery
+      description: Give the expected outcome after replay. For a continuing source include a split record, rotation, interruption and restart.
+    validations:
+      required: true
+  - type: checkboxes
+    id: safe-example
+    attributes:
+      label: Public data check
+      options:
+        - label: I included only synthetic examples and removed any personal data and secrets.
+          required: true

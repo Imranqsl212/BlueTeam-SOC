@@ -1,0 +1,8 @@
+{"id":"e01","ts":"2026-03-10T09:00:00Z","kind":"login","result":"success"}
+{"id":"e02","ts":"2026-03-10T09:00:05Z","kind":"process_start","proc":"p1","Image":"C:\\Lab\\Scheduler.exe"}
+{"id":"e03","ts":"2026-03-10T09:00:10Z","kind":"process_start","proc":"p2","parent":"p1","Image":"C:\\Lab\\LedgerExport.exe","ParentImage":"C:\\Lab\\Scheduler.exe"}
+{"id":"e04","ts":"2026-03-10T09:00:20Z","kind":"process_start","proc":"p3","parent":"p1","Image":"C:\\Lab\\LedgerExport.exe","ParentImage":"C:\\Lab\\Scheduler.exe"}
+{"id":"e06","ts":"2026-03-10T09:00:40Z","kind":"process_start","proc":"p5","parent":"p4","Image":"C:\\Lab\\LedgerExport.exe","ParentImage":"C:\\Lab\\SheetViewer.exe"}
+{"id":"e05","ts":"2026-03-10T09:00:30Z","kind":"process_start","proc":"p4","Image":"C:\\Lab\\SheetViewer.exe"}
+{"id":"e07","ts":"2026-03-10T09:00:45Z","kind":"file_create","proc":"p5","path":"C:\\Lab\\summary.csv"}
+{"id":"e08","ts":"2026-03-10T09:00:50Z","kind":"dns_query","proc":"p5","domain":"reports.example.invalid"}

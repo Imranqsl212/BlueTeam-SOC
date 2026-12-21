@@ -1,0 +1,30 @@
+.lib-intel {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.lib-intel summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.lib-intel input,
+.lib-intel code {
+  display: block;
+  width: 100%;
+  margin: 4px 0;
+}
+.lib-intel section {
+  margin: 12px 0;
+  padding: 10px 12px;
+  background: var(--bg);
+  border-radius: 6px;
+}
+.lib-intel-row {
+  border-top: 1px solid var(--line);
+  margin-top: 8px;
+  padding-top: 8px;
+}
+.lib-intel-row b {
+  color: var(--warn);
+}

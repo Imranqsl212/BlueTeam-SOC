@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" role="img" aria-label="Blue SOC">
+<rect width="32" height="32" rx="7" fill="#0c1a29"/><g transform="translate(4 4)"><g fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path stroke="#f1f6fa" stroke-width="2" d="M4 5h4M4 12h4M4 19h4"/>
+  <path stroke="#52e3c9" stroke-width="2" d="M13 8V5a2 2 0 0 1 2-2h5M13 16v3a2 2 0 0 0 2 2h5"/>
+  <path stroke="#52e3c9" stroke-width="2.4" d="m14 12 2.5 2.5 4.5-5"/>
+</g></g>
+</svg>

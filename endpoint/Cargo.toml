@@ -1,0 +1,9 @@
+[package]
+name = "bluesoc-endpoint"
+version = "0.2.0"
+edition = "2021"
+rust-version = "1.66"
+license = "Apache-2.0"
+description = "Opt-in, local-only Blue SOC endpoint telemetry prototype"
+
+[dependencies]

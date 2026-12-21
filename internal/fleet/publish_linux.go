@@ -1,0 +1,7 @@
+package fleet
+
+import "golang.org/x/sys/unix"
+
+func publishLegacy(stage, dest string) error {
+	return unix.Renameat2(unix.AT_FDCWD, stage, unix.AT_FDCWD, dest, unix.RENAME_NOREPLACE)
+}

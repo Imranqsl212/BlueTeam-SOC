@@ -1,0 +1,48 @@
+name: Bug report
+description: Show an unexpected result with a small synthetic example
+title: '[Bug] '
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This form is public. Reproduce the bug with the smallest original synthetic input. Never attach real logs, personal data, secrets, grants, databases, private paths or identifying screenshots. Follow SECURITY.md for confidential reports.
+  - type: input
+    id: revision
+    attributes:
+      label: Blue SOC version or commit
+      description: Include the agent and collector versions if they differ from the server.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Component and environment
+      description: Include Lite or Team, OS version, CPU architecture, browser and whether the test ran natively or under translation.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Smallest safe reproduction
+      description: Start from a fresh workspace. Give the steps and any synthetic rows needed to repeat them. Replace private paths and omit every secret.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Expected and observed results
+      description: Which decision, count, record or state differed? State whether a restart changed the result.
+    validations:
+      required: true
+  - type: textarea
+    id: health
+    attributes:
+      label: Data health and missing checks
+      description: If relevant, give synthetic counts for rejected rows, duplicates, pending records or gaps. Distinguish an empty source from an unavailable one.
+  - type: checkboxes
+    id: safe-example
+    attributes:
+      label: Public data check
+      options:
+        - label: I included only synthetic examples and removed any personal data and secrets.
+          required: true

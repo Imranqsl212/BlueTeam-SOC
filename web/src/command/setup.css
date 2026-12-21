@@ -1,0 +1,149 @@
+.ai-setup {
+  min-width: 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  --setup-pad: clamp(14px, 3vw, 22px);
+}
+
+.ai-setup > summary {
+  cursor: pointer;
+  padding: 15px var(--setup-pad);
+  font-weight: 600;
+}
+
+.ai-setup > summary::marker,
+.ai-setup > summary:hover {
+  color: var(--accent);
+}
+
+.ai-setup p {
+  margin: 0;
+}
+
+.ai-setup-body,
+.ai-setup fieldset,
+.ai-setup-provider,
+.ai-setup-export {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.ai-setup-body {
+  padding: 0 var(--setup-pad) var(--setup-pad);
+}
+
+.ai-setup fieldset {
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+
+.ai-setup legend {
+  padding: 8px 0 12px;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.ai-setup-fields {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(auto-fit, minmax(min(186px, 100%), 1fr));
+  min-width: 0;
+  gap: 12px;
+  align-items: end;
+}
+
+.ai-setup input:not([type='checkbox']) {
+  width: 100%;
+  min-width: 0;
+  font: 13px/1.55 var(--mono);
+}
+
+.ai-setup textarea {
+  resize: vertical;
+  min-height: 56px;
+  font: 13px/1.55 var(--mono);
+}
+
+.ai-setup-line,
+.ai-setup-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.ai-setup-line {
+  justify-content: space-between;
+}
+
+.ai-setup-line > .ghost {
+  align-self: flex-end;
+}
+
+.ai-setup-line > .ghost:hover {
+  color: var(--danger);
+}
+
+.ai-setup-provider,
+.ai-setup-export {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.ai-setup button {
+  justify-self: start;
+}
+
+.ai-setup-export code {
+  display: block;
+  margin-top: 6px;
+  color: var(--accent);
+}
+
+.ai-setup-actions {
+  flex-wrap: wrap;
+}
+
+.ai-setup-actions [role='status'] {
+  flex: 1 1 200px;
+  font-size: 13px;
+  color: var(--accent);
+}
+
+.ai-setup-actions .ai-setup-warning[role='status'] {
+  color: var(--warn);
+}
+.ai-adapter-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin-top: 12px;
+}
+.ai-adapter-body label {
+  max-width: 24rem;
+}
+.ai-adapter-body dl {
+  margin: 0;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
+  background: var(--bg);
+  padding: 12px;
+  border-radius: 8px;
+}
+.ai-adapter-body dt {
+  font-size: 12px;
+  color: var(--muted);
+}
+.ai-adapter-body dd {
+  margin: 4px 0 0;
+  font-size: 13px;
+}
+.ai-adapter-body code,
+.ai-adapter-body p {
+  margin: 0;
+  color: var(--text);
+}

@@ -1,0 +1,10 @@
+{
+  "accepted": 10,
+  "duplicates": 1,
+  "event_order": ["birch","cedar","oak","willow","xenon","elm","violet","mist","cloud","rain"],
+  "matches_A": ["cedar","willow","elm","violet"],
+  "matches_B": ["cedar","violet"],
+  "removed_by_B": ["willow","elm"],
+  "added_by_B": [],
+  "groups_A": [["cedar"],["willow","violet"],["elm"]]
+}

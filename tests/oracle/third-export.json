@@ -1,0 +1,11 @@
+{
+  "accepted": 8,
+  "event_order": ["e01","e02","e03","e04","e05","e06","e07","e08"],
+  "routine": ["e03","e04"],
+  "review_required": ["e06"],
+  "matches_A": ["e03","e04","e06"],
+  "matches_B": ["e06"],
+  "removed_by_B": ["e03","e04"],
+  "added_by_B": [],
+  "file_transfer_established": false
+}

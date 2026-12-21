@@ -1,0 +1,14 @@
+# Keep scripts and source identical on Unix and Windows checkouts.
+* text=auto eol=lf
+
+# Preserve upstream attributions and input bytes used in fixture digests.
+/NOTICE -text diff
+/third_party/* -text diff
+*.jsonl -text diff
+*.log -text diff
+
+# Never apply text filters or line merges to screen captures.
+*.png binary
+*.mp4 binary
+*.gif binary
+*.webp binary

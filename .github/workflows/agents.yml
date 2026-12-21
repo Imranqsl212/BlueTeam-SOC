@@ -1,0 +1,170 @@
+name: Offline endpoint installers
+
+'on':
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'cmd/bluesoc-*/**'
+      - 'cmd/soc-observe/**'
+      - 'tests/agentlab/**'
+      - 'docs/endpoint-install.md'
+      - 'docs/PLATFORMS.md'
+      - 'internal/**'
+      - 'web/**'
+      - '*.go'
+      - 'endpoint/**'
+      - 'LICENSE'
+      - 'NOTICE'
+      - 'third_party/go.LICENSE'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig.json'
+      - 'ops/agent/**'
+      - 'go.*'
+      - '.gitattributes'
+      - '.github/workflows/agents.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GOTOOLCHAIN: local
+  GOWORK: 'off'
+  GOVCS: '*:off'
+
+jobs:
+  agent:
+    name: Offline pair / ${{ matrix.target }} / ${{ matrix.smoke && 'native setup' || 'cross-build' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+          - runner: windows-2025
+            target: windows-amd64
+            smoke: --smoke
+          - runner: windows-2025
+            target: windows-arm64
+          - runner: ubuntu-24.04
+            target: linux-amd64
+            rust: x86_64-unknown-linux-musl
+            smoke: --smoke
+          - runner: ubuntu-24.04
+            target: linux-arm64
+            rust: aarch64-unknown-linux-musl
+          - runner: macos-15
+            target: darwin-arm64
+            rust: aarch64-apple-darwin
+            smoke: --smoke
+          - runner: macos-15
+            target: darwin-amd64
+            rust: x86_64-apple-darwin
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version: '1.26.4'
+          cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.16.0'
+      - run: go mod download
+      - run: go mod verify
+      - name: Prepare the pinned Rust toolchain for this target
+        if: matrix.rust
+        run: rustup toolchain install 1.88.0 --profile minimal --target ${{ matrix.rust }} --no-self-update
+      - name: Check architecture and embedded bytes, smoke-test setup on matching hosts
+        env:
+          RUSTUP_TOOLCHAIN: '1.88.0'
+          CARGO_NET_OFFLINE: 'true'
+          GOPROXY: 'off'
+        run: node ops/agent/platform.mjs ${{ matrix.target }} installer ${{ matrix.smoke }}
+      - name: Local state, queue and setup tests on matching hosts
+        if: matrix.smoke
+        env:
+          GOPROXY: 'off'
+          CGO_ENABLED: '0'
+        run: go test -mod=readonly -count=1 -timeout=6m ./cmd/bluesoc-agent ./cmd/bluesoc-setup ./internal/privatefs ./internal/wincollector
+      - name: Windows device and source boundaries
+        if: matrix.target == 'windows-amd64'
+        env:
+          GOPROXY: 'off'
+        run: go test -mod=readonly -count=1 -timeout=6m -run '^TestWindows' ./internal/fleet ./internal/readers
+      - name: Exercise the installed Windows pair with PowerShell stdin and loopback receipts
+        if: matrix.target == 'windows-amd64'
+        shell: pwsh
+        env:
+          CGO_ENABLED: '0'
+          GOPROXY: 'off'
+          GOSUMDB: 'off'
+          GOTOOLCHAIN: local
+          GOVCS: '*:off'
+        run: |
+          $env:BLUESOC_TEST_PWSH = Join-Path $PSHOME 'pwsh.exe'
+          go test -tags=bluesoc_installed -mod=readonly -count=1 -timeout=3m -v ./tests/agentlab
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.11'
+      - name: Test archive layout, path and checksum refusals
+        run: python -I -B ops/agent/test_archive.py
+      - name: Test pinned Linux input validation
+        run: python -I -B ops/agent/test_verify_linux.py
+      - name: Check complete archive contents after decompression
+        run: python -I -B ops/agent/archive.py ${{ matrix.target }} installer .
+
+  desktop:
+    name: Native Lite launch and restart / ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2025
+            target: windows-amd64
+          - runner: ubuntu-24.04
+            target: linux-amd64
+          - runner: macos-15
+            target: darwin-arm64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version: '1.26.4'
+          cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.16.0'
+      - name: Require the selected native platform and prepare the client
+        shell: bash
+        env:
+          EXPECTED_TARGET: ${{ matrix.target }}
+        run: |
+          test "$(go env GOHOSTOS)-$(go env GOHOSTARCH)" = "$EXPECTED_TARGET"
+          go mod download
+          go mod verify
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          npm run build
+          cp web/index.html web/dist/index.html
+      - name: Check native Lite, SQLite and receiver identity across two launches
+        shell: bash
+        env:
+          CGO_ENABLED: '1'
+          GOPROXY: 'off'
+        run: |
+          app=./bluesoc
+          if [ "$RUNNER_OS" = "Windows" ]; then app=./bluesoc.exe; fi
+          go build -mod=readonly -trimpath -buildvcs=false -o "$app" .
+          go build -mod=readonly -trimpath -buildvcs=false ./cmd/soc-observe
+          node tests/agentlab/desktop.mjs "$app"

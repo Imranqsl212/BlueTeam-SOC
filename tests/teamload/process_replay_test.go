@@ -196,6 +196,9 @@ func TestTeamProcessReplay(t *testing.T) {
 	}
 	l := lab{dir: root, pg: c.db, scope: spaceName(0), accounts: 3, streams: 2}
 	defer l.close()
+	// Cancel the active readers before closing the receiver on early exit.
+	readerContext, stopReaders := context.WithCancel(ctx)
+	defer stopReaders()
 	if err := l.start(ctx, p); err != nil {
 		t.Fatal(err)
 	}
@@ -212,25 +215,39 @@ func TestTeamProcessReplay(t *testing.T) {
 			plan[id], expected[id] = data, hash(data)
 		}
 	}
-	// Start both readers before the first send. They independently verify
-	// scope, raw checksums and identities while the journal grows.
-	live, closeStreams := context.WithCancel(ctx)
-	defer closeStreams()
-	var feeds []*stream
-	done := make(chan error, l.streams)
-	for _, actor := range []string{"one", "two"} {
-		response, err := l.request(live, actor, "GET", "live", nil, 200)
-		if err != nil {
-			t.Fatal(err)
+	// The second pass opens fresh authenticated streams on the restarted
+	// application. Only the first pass overlaps live delivery.
+	subscribe := func() func() []*stream {
+		t.Helper()
+		live, closeStreams := context.WithCancel(readerContext)
+		var feeds []*stream
+		done := make(chan error, l.streams)
+		for _, actor := range []string{"one", "two"} {
+			response, err := l.request(live, actor, "GET", "live?after=0", nil, 200)
+			if err != nil {
+				closeStreams()
+				t.Fatal(err)
+			}
+			feed := &stream{}
+			feeds = append(feeds, feed)
+			go func() {
+				err := feed.read(response.Body, l.scope, expected)
+				response.Body.Close()
+				done <- err
+			}()
 		}
-		feed := &stream{}
-		feeds = append(feeds, feed)
-		go func() {
-			err := feed.read(response.Body, l.scope, expected)
-			response.Body.Close()
-			done <- err
-		}()
+		return func() []*stream {
+			t.Helper()
+			defer closeStreams()
+			for range feeds {
+				if err := <-done; err != nil {
+					t.Fatal(err)
+				}
+			}
+			return feeds
+		}
 	}
+	finish := subscribe()
 	var ids []string
 	send := func(first, last int, repeat bool) {
 		t.Helper()
@@ -273,12 +290,7 @@ func TestTeamProcessReplay(t *testing.T) {
 	}
 	send(158, 159, false)
 	send(158, 159, true)
-	for range feeds {
-		if err := <-done; err != nil {
-			t.Fatal(err)
-		}
-	}
-	closeStreams()
+	feeds := finish()
 	checkProcessRisk(t, ctx, &l, devices, 256, 254, false)
 	checkProcessEvidence(t, ctx, &l, ids, plan, feeds)
 	before := l.ca
@@ -290,10 +302,12 @@ func TestTeamProcessReplay(t *testing.T) {
 	}
 	send(158, 159, true)
 	checkProcessRisk(t, ctx, &l, devices, 256, 254, false)
-	checkProcessEvidence(t, ctx, &l, ids, plan, feeds)
+	finishReplay := subscribe()
+	replayed := finishReplay()
+	checkProcessEvidence(t, ctx, &l, ids, plan, replayed)
 	var b budget
 	if err := b.sample(root, p); err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("process_start=512 process_exit=512 linked_children=508 late_pairs=8 duplicates_recognized=16 PostgreSQL=%d SQLite=%d SSE=%d restart=verified", len(ids), len(ids), len(ids)*len(feeds))
+	t.Logf("process_start=512 process_exit=512 linked_children=508 late_pairs=8 duplicates_recognized=16 PostgreSQL=%d SQLite=%d live_frames=%d replay_frames=%d restart=verified", len(ids), len(ids), len(ids)*len(feeds), len(ids)*len(replayed))
 }

@@ -49,6 +49,12 @@ const guides = [
   'docs/STATUS.md',
 ]
 const required = [
+  'ops/install/lite.ps1',
+  'tests/windows/lite.ps1',
+  'ops/windows/package.py',
+  'ops/windows/RUN.md',
+  'tests/windows/test_package.py',
+  '.github/workflows/lite-windows.yml',
   ...attribution,
   ...guides,
   'Makefile',

@@ -28,6 +28,12 @@ const fixtureDigests = new Map([
 ])
 
 const requiredMembers = new Set([
+  'ops/install/lite.ps1',
+  'tests/windows/lite.ps1',
+  'ops/windows/package.py',
+  'ops/windows/RUN.md',
+  'tests/windows/test_package.py',
+  '.github/workflows/lite-windows.yml',
   '.gitattributes',
   'docs/gallery.md',
   'tests/browser/walkthrough.mjs',
@@ -148,6 +154,8 @@ const sourceSuffixes = [
 ]
 
 const allowedSpecialMembers = new Set([
+  'ops/install/lite.ps1',
+  'tests/windows/lite.ps1',
   '.github/workflows/verify.yml',
   '.gitattributes',
   '.gitignore',

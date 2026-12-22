@@ -34,6 +34,12 @@ test('the projection accounts for every tracked entry and retains notices', () =
     assert.equal(classify(path), 'source')
   }
   for (const path of [
+    'ops/install/lite.ps1',
+    'tests/windows/lite.ps1',
+    'ops/windows/package.py',
+    'ops/windows/RUN.md',
+    'tests/windows/test_package.py',
+    '.github/workflows/lite-windows.yml',
     'ops/ai/local-profile.mjs',
     'ops/ai/local-profile.test.mjs',
     'tests/distribution/upgrade.mjs',
@@ -62,6 +68,8 @@ test('private paths, unknown blobs and key markers are blocked without echoing c
     'ops/.work/script.sh',
     'cmd/private/server.go',
     'ops/.env',
+    'ops/install/other.ps1',
+    'tests/windows/other.ps1',
     'docs/private-notes.md',
     'internal/readers/testdata/other.log',
     'internal/credentials/auth.go',

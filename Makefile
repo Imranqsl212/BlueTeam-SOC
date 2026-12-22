@@ -67,6 +67,7 @@ package: build
 release-check:
 	go run ./cmd/release-check -file docs/release-gates.json -root . -max-age 168h
 release-test:
+	python3 -I -B tests/windows/test_package.py
 	python3 -I -B ops/agent/test_archive.py
 	python3 -I -B ops/agent/test_verify_linux.py
 	node --test ops/local/candidate-sbom.test.mjs ops/local/package.test.mjs ops/local/release-preview.test.mjs ops/local/sbom.test.mjs tests/release/release-check.mjs tests/release/public-docs.mjs tests/release/sbom.mjs

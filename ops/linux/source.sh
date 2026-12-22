@@ -27,6 +27,7 @@ if args not in ([], ["--list"]):
 paths = subprocess.check_output(["sh", "ops/linux/snapshot.sh", ".", "--paths"])
 roots = [Path(os.fsdecode(p)) for p in paths.split(b"\0") if p]
 extras = set("""
+ops/install/lite.ps1 tests/windows/lite.ps1
 docs/benchmark.txt
 docs/demo/index.html docs/screenshots/walkthrough.gif
 docs/screenshots/case.mp4 docs/screenshots/case.en.srt docs/screenshots/case.ru.srt

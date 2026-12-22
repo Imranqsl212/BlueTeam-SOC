@@ -1,6 +1,39 @@
 # Disposable Team workload
 
-## Results at a glance
+## RC2 on 22 December 2026
+
+Both trials passed on one Apple Silicon Mac with 8 GiB, Go 1.26.4 and PostgreSQL 14.18. The capacity driver from release source `080669dc3fc9591f64a8bee89be3b62099e86e7b` embeds the Team application and receiver. Its SHA-256 stayed `7d2ef7b8826fce4179c4737475bbe57b47ef1a2ae0b484cc06302a1a58e3b391`. A separate 60-second probe passed first. The ten-minute run finished before the hour started. There were no concurrent local builds during these workloads.
+
+The fixed plan uses 500 synthetic devices, 20 workspaces, 1,000 accounts, 100 logical analyst sessions, three senders, one active batch per workspace, at most five rows per batch and 60 SSE subscriptions. It schedules 100 ordinary events per second and 500 health rows per minute. The dispatch limit stayed 5,000 ms. Each profile includes 20 process-start records among the ordinary events. The remaining ordinary rows are connection tests. See the [process replay](#process-replay-diagnostic) for the higher process share.
+
+| Command | Criteria | Events + health | SSE frames | Peak dispatch, ms | Receipt p95 / p99 / max, ms | SSE p95, ms | Drain, ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `make team-load-network` | 13/13 | 60,000 + 5,000 | 195,000 | 89.314 | 16.833 / 30.660 / 186.527 | 241.667 | 126.586 |
+| `make team-load-soak` | 13/13 | 360,000 + 30,000 | 1,170,000 | 1,761.481 | 14.037 / 25.656 / 1,873.592 | 240.328 | 84.874 |
+
+Every scheduled row had a fresh receipt by the target. All 60 subscriptions in each run matched their own planned ID sequence. There were zero duplicate, foreign, invalid, reordered or missing frames and zero unacknowledged rows in either store. Each run checked the original bytes, hashes, IDs and order in PostgreSQL and SQLite and matched all 20 workspaces again after restart. Each restart exercise intentionally retried 65 rows. The system recognized those retries without adding records. The trials completed 2,000 and 12,000 analyst operations, including 100 and 600 verified edits. The cross-workspace control returned HTTP 404 in each trial. Both temporary stores were removed.
+
+| Profile | PostgreSQL start, s | Warmup, s | Delivery, s | Steady, s | Reconciliation, s | Restart, s | Shutdown, s | Total, s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| network | 0.972 | 17.251 | 599.960 | 600.000 | 7.249 | 6.268 | 1.980 | 643.735 |
+| soak | 0.964 | 18.743 | 3,599.961 | 3,600.000 | 48.106 | 100.699 | 10.958 | 3,840.369 |
+
+Delivery is contained in the steady window. Total time also includes setup, sampling, cross-workspace checks, drain, verification and cleanup. On normal completion the drain is the remaining time waiting for readers. There was no failure-prefix drain in these two runs.
+
+### Last minute of each profile
+
+The table shows whole-run confirmed rows and last-minute timings in milliseconds. Release interval is a mean. The other durations are maxima for individual spans, which can overlap or belong to different batches. The connection columns measure checkout alone. SQL includes the client round trip. SQLite load is projection work. Neither peak dispatch nor peak receipt is a service guarantee.
+
+| Profile | Workspace | Total rows | Mean release interval | Scheduled to worker | Append checkout | Insert SQL | Journal checkout | Journal SQL | SQLite load |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| network | 0 | 24,250 | 118.806 | 31.213 | 0.008 | 21.438 | 0.008 | 5.109 | 40.655 |
+| network | 17 | 2,144 | 702.392 | 89.280 | 0.002 | 5.657 | 0.003 | 0.965 | 83.322 |
+| soak | 0 | 145,500 | 118.800 | 25.386 | 0.011 | 4.072 | 0.006 | 1.034 | 14.165 |
+| soak | 17 | 12,868 | 702.437 | 8.379 | 0.003 | 6.130 | 0.001 | 0.344 | 8.690 |
+
+The PostgreSQL application pool reported 0 waits during the ten-minute trial and 20 during the hour, totaling 1.953 ms of pool waiting. Counts exclude role admission. At 546.850 s in the network run, workspace 17 batch 19,323 waited 89.280 ms for assignment. Its preceding heartbeat returned at 546.939271 s and released the workspace at 546.939279 s. The new request started at 546.939314 s. Of the heartbeat's 97.182 ms request time, 83.322 ms fell within SQLite load. The one-hour peak of 1,761.481 ms occurred outside the retained minute. The maximum dispatch lag within that minute was 25.456 ms across all workspaces. The trace cannot attribute the earlier peak to a specific workspace or SQL operation. The full elapsed time left 29.631 s of the 3,870 s stage allowance. This is limited headroom on one host. The original failed runs below had different builds and timings.
+
+## Earlier attempts on 21 December 2026
 
 On 21 December 2026 the ten-minute synthetic workload passed all 13 checks with 65,000 acknowledgments, 195,000 stream frames, no duplicates and 20 restarts. Peak dispatch delay was 163.305 ms. These measurements used a development build with partitioned new journals on a single Apple Silicon host. They do not establish a capacity guarantee for this source preview.
 
@@ -10,9 +43,9 @@ On 21 December 2026 the ten-minute synthetic workload passed all 13 checks with 
 | Arrival index | 30:14 | 195,953 | 44 missing frames at failure, all confirmed frames received after draining |
 | Partitioned journal | 35:05 | 227,470 | 32 missing frames at failure, all 682,410 confirmed frames received after draining |
 
-The latest run failed the five-second dispatch deadline at 2,104.750085 seconds for batch 74,192 in workspace 15. It confirmed 209,972 events and 17,498 health rows. All 20 workspaces matched the confirmed ID prefix before and after restart. Three additional PostgreSQL rows without receipts appeared in SQLite after restart. Subscribers caught up in 355.197 ms. The 487,590-frame difference against the complete plan is outside the confirmed prefix. The failure concerns delivery timing. It does not establish loss of confirmed events.
+The last of those three runs failed the five-second dispatch deadline at 2,104.750085 seconds for batch 74,192 in workspace 15. It confirmed 209,972 events and 17,498 health rows. All 20 workspaces matched the confirmed ID prefix before and after restart. Three additional PostgreSQL rows without receipts appeared in SQLite after restart. Subscribers caught up in 355.197 ms. The 487,590-frame difference against the complete plan is outside the confirmed prefix. The failure concerns delivery timing. It does not establish loss of confirmed events.
 
-Other local build and browser work overlapped the last trial. The impact on timing is unknown. None of the three attempts completed full hour acceptance. The detailed measurements below describe earlier development builds.
+Other local build and browser work overlapped the third trial on 21 December. The impact on timing is unknown. None of the three attempts completed full hour acceptance. The detailed measurements below describe earlier development builds.
 
 ## Investigating the dispatch limit
 

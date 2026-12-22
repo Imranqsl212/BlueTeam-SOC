@@ -13,7 +13,7 @@ The labels below apply to one component at a time. [RC2 checks by OS](PLATFORMS.
 | Lite server | VERIFIED_LOCAL / SQLite | PARTIAL / hosted install | PARTIAL / Ubuntu and guests | PARTIAL / Ubuntu and guest | PARTIAL / PowerShell | PARTIAL / source build | PLANNED / unverified |
 | Team server | VERIFIED_LOCAL / four roles | PLANNED / unverified | PARTIAL / two devices | PARTIAL / two devices | PLANNED / unverified | PLANNED / unverified | PLANNED / unverified |
 | Blue SOC CLI | VERIFIED_LOCAL / local files | PARTIAL / Lite commands | PARTIAL / Lite commands | PARTIAL / Lite and analytics | PARTIAL / Lite commands | PARTIAL / start | PLANNED / unverified |
-| Fleet receiver | PARTIAL / paired lab | PARTIAL / loopback | PARTIAL / paired lab | PARTIAL / paired lab | PARTIAL / loopback | PARTIAL / loopback | PLANNED / unverified |
+| Fleet receiver | PARTIAL / paired lab | PARTIAL / loopback | PARTIAL / paired lab | PARTIAL / paired lab | PARTIAL / enrolled | PARTIAL / loopback | PLANNED / unverified |
 | Endpoint agent | BUILT_ONLY / setup only | BUILT_ONLY / setup only | PARTIAL / private guests | PARTIAL / private guests | PARTIAL / enrollment | PARTIAL / enrollment | PLANNED / unverified |
 | Rust endpoint | BUILT_ONLY / setup only | BUILT_ONLY / setup only | PARTIAL / private guests | PARTIAL / private guests | PLANNED / unverified | PLANNED / unverified | PLANNED / unverified |
 | Native package | PARTIAL / endpoint setup | PARTIAL / endpoint setup | PARTIAL / endpoint setup | PARTIAL / endpoint setup | PARTIAL / endpoint setup | PARTIAL / endpoint setup | PLANNED / unverified |

@@ -38,4 +38,4 @@ An audit or disk error after changing a device can leave a registry change in ef
 
 Read the [dated results](STATUS.md), [known limits](KNOWN_LIMITATIONS.md), [security policy](../SECURITY.md) and [license notices](../NOTICE). Native installer, long-running performance, independent installation, distribution rights, signing and hosted CI each need their own evidence. An archive checksum verifies bytes against a trusted reference. It cannot establish who built them.
 
-The owner still needs to confirm signing, final attribution and the private channel for reporting concerns. Keep the kit private until the required checks and approvals are complete.
+RC2 is a public pre-release for synthetic exercises. Production distribution still requires independent acceptance, publisher signatures, a final attribution review and owner confirmation of the private reporting channel.

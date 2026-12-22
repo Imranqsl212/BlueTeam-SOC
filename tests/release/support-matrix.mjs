@@ -93,6 +93,11 @@ for (const [os, arch] of platforms) {
       'tests/agentlab/installed_windows_test.go',
       '.github/workflows/agents.yml',
     ])
+  if (target === 'windows|x86_64') {
+    for (const component of ['agent', 'receiver']) {
+      partialChecks.get(component + '|' + target).push('tests/windows/receiver.mjs')
+    }
+  }
   if (os === 'linux') {
     partialChecks
       .get('receiver|' + target)
@@ -619,6 +624,7 @@ function runSelfTest(matrix, markdown) {
     ['package', 'windows', 'x86_64', 'tests/windows/lite.ps1'],
     ['agent', 'windows', 'arm64', 'tests/agentlab/installed_windows_test.go'],
     ['receiver', 'macos', 'x86_64', 'tests/agentlab/desktop.mjs'],
+    ['receiver', 'windows', 'x86_64', 'tests/windows/receiver.mjs'],
     ['demo', 'linux', 'arm64', 'tests/browser/static-demo.mjs'],
     ['browser', 'windows', 'x86_64', 'tests/browser/first-run.mjs'],
     ['team', 'linux', 'x86_64', 'tests/browser/team.mjs'],

@@ -9,6 +9,18 @@ const maxStatusBytes = 512 * 1024
 const currentHeading = /^## Current release candidate · (\d{4}-\d{2}-\d{2})$/gmu
 const statusValues = ['PASS', 'FAIL', 'BLOCKED', 'NOT_RUN']
 
+// A published preview and a private rehearsal have different distribution
+// evidence. Both retain the same verdict, scope and independent gate check.
+const privateNotice = 'No push, tag, package, image, or public release was published.'
+const previewDate = '2026-12-22'
+const previewTag = 'v0.2.0-rc.2'
+const previewURL = 'https://github.com/Imranqsl212/BlueTeam-SOC/releases/tag/' + previewTag
+const previewSource = '080669dc3fc9591f64a8bee89be3b62099e86e7b'
+const previewNotice =
+  'Published preview [' + previewTag + '](' + previewURL + ') uses source `' + previewSource + '`.'
+const signingNotice =
+  'Only the checksum list is signed. Authenticode, Developer ID and Apple notarization remain open.'
+
 export class StatusContractError extends Error {
   constructor(issues) {
     super(`release status contract failed:\n- ${issues.join('\n- ')}`)
@@ -99,12 +111,25 @@ export function validateStatus(markdown, options = {}) {
       'current candidate must state that no live AI/provider pair was tested',
       issues,
     )
-    requirePattern(
-      section,
-      /No push, tag, package, image, or public release was published\./u,
-      'current candidate must state that nothing was published externally',
-      issues,
-    )
+    const date = section.match(/\d{4}-\d{2}-\d{2}/u)[0]
+    if (date < previewDate) {
+      if (!section.includes(privateNotice) || section.includes('Published preview [')) {
+        issues.push('private candidate must state that nothing was published externally')
+      }
+    } else {
+      const notices = section.split('\n').filter((line) => line.startsWith('Published preview '))
+      if (notices.length !== 1 || notices[0] !== previewNotice) {
+        issues.push('current preview must identify the exact release link and source revision')
+      }
+      if (section.includes(privateNotice)) issues.push('conflicting publication claims')
+      if (!section.includes(signingNotice)) issues.push('missing preview signing limits')
+      requirePattern(
+        section,
+        /^\| `make release-check` \| FAIL \| Valid register, 0\/25 credited\./mu,
+        'current preview must report the failed production gate check',
+        issues,
+      )
+    }
 
     for (const status of statusValues) {
       const row = new RegExp(`^\\|[^\\n|]+\\|\\s*${status}\\s*\\|`, 'mu')
@@ -165,9 +190,9 @@ Verification also used \`make release-test\`.
 `
 }
 
-function expectFailure(name, markdown, pattern) {
+function expectFailure(name, markdown, pattern, now = new Date('2026-12-18T23:59:59.000Z')) {
   assert.throws(
-    () => validateStatus(markdown, { now: new Date('2026-12-18T23:59:59.000Z') }),
+    () => validateStatus(markdown, { now }),
     (error) => error instanceof StatusContractError && error.issues.some((issue) => pattern.test(issue)),
     name,
   )
@@ -220,7 +245,28 @@ export function runStatusContractSelfTest() {
     ['background claim', `${fixture}\nWorkers remain running.\n`, /execution stops/u],
   ]
   for (const [name, markdown, pattern] of cases) expectFailure(name, markdown, pattern)
-  return cases.length
+  const now = new Date('2026-12-22T23:59:59.000Z')
+  const preview = fixture
+    .replace('2026-12-18', previewDate)
+    .replace(privateNotice, previewNotice + '\n\n' + signingNotice)
+    .replace(
+      '`node tests/release/hygiene.mjs` | FAIL | Internal instructions remain tracked.',
+      '`make release-check` | FAIL | Valid register, 0/25 credited.',
+    )
+  assert.equal(validateStatus(preview, { now }).valid, true)
+  const releaseCases = [
+    ['unpublished RC2', fixture.replace('2026-12-18', previewDate), /exact release link/u],
+    ['published rehearsal', fixture + previewNotice, /nothing was published/u],
+    ['previous source', preview.replace(previewSource, '0'.repeat(40)), /source revision/u],
+    ['changed tag', preview.replace(previewURL, previewURL + '0'), /exact release link/u],
+    ['duplicate releases', preview + previewNotice, /exact release link/u],
+    ['conflicting publication', preview + privateNotice, /conflicting publication/u],
+    ['missing signing scope', preview.replace(signingNotice, ''), /signing limits/u],
+    ['changed gate count', preview.replace('0/25', '1/25'), /failed production gate/u],
+    ['false gate success', preview.replace('FAIL', 'PASS'), /failed production gate/u],
+  ]
+  for (const [name, markdown, pattern] of releaseCases) expectFailure(name, markdown, pattern, now)
+  return cases.length + releaseCases.length
 }
 
 function loadStatus() {

@@ -15,18 +15,19 @@ From the folder containing the two verified downloads, run
 Open the exact address printed in the new Lite console. Select **Try the sample**. Expect eight events and three alerts. In **Cases**, compare the rules. Only e06 should remain. Save the regression and run it in **Tests**. Press **Ctrl+C** in the terminal to stop. Reopen with
 
 ```powershell
-$l = Join-Path $env:LOCALAPPDATA 'BlueSOC-Lite'
-& "$l\app\bluesoc.exe" start -home "$l\data"
+$Lite = Join-Path $env:LOCALAPPDATA 'BlueSOC-Lite'
+& "$Lite\app\bluesoc.exe" start -home "$Lite\data"
 ```
 
 Keep the data directory private. The application creates its own restricted directory and chooses an available port each time. If a fixed port is occupied, use `-port 0`. If your account cannot secure the directory, stop and choose a fresh local directory. Do not relax permissions.
 
 ## Back up, update or remove
 
-The installer refuses to replace an existing installation. Stop Lite and keep the entire installation until you have checked a restored copy. Create a new backup name each time. This example uses the data directory from the previous command.
+The installer refuses to replace an existing installation. Stop Lite and keep the entire installation until you have checked a restored copy. Create a new backup name each time. This example uses the default data directory. Check the path first if you chose a different location.
 
 ```powershell
-& "$l\app\bluesoc.exe" backup -db "$l\data\evidence.db" -file "$l\data\backup-01.db"
+$Lite = Join-Path $env:LOCALAPPDATA 'BlueSOC-Lite'
+& "$Lite\app\bluesoc.exe" backup -db "$Lite\data\evidence.db" -file "$Lite\data\backup-01.db"
 ```
 
 For an update, rename the stopped installation to an unused private backup location. Install the verified new build without starting it. From the new installation, use `start -home` with a fresh data directory and `-restore` with the absolute path to your trusted backup. Confirm saved tests and notes before retiring the old copy. Roll back with the matching previous application and previous data. Never open newer data with an older program.

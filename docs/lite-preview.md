@@ -84,10 +84,24 @@ Reopen with `~/.blue-soc/start`. If the installer finds a directory or link at t
 
 ## Keep your evidence through an update
 
-1. Stop Lite. Keep the entire existing installation, including `data`. Back up the SQLite database to a new file and protect it. For the Windows commands see [RUN.md](../ops/windows/RUN.md). For a POSIX installation you can use `"$HOME/.blue-soc/app/bin/bluesoc" backup -db "$HOME/.blue-soc/data/evidence.db" -file "$HOME/.blue-soc/data/backup-01.db"`. The backup contains unsanitized evidence. Lite adds no encryption.
-2. If you used Fleet, preserve the matching receiver directory, workspace, TLS settings, database and credentials together. An evidence backup alone cannot restore receiver identity. Use the [connection guide](fleet-quickstart.md) or [paired Team recovery](team-recovery.md).
-3. For an evidence-only update, move the stopped installation to an unused private location. Use the examples below if you named the old directory `.blue-soc-prior` or `BlueSOC-Lite-prior`. **Do not use the one-command shortcut during recovery.** It starts Lite immediately and initializes a database. Install without starting, then restore the backup into the fresh home. Verify a known event, note and saved test before reopening without `-restore`.
-4. To uninstall the program after stopping it, remove only `app` under `%LOCALAPPDATA%\BlueSOC-Lite` or `~/.blue-soc`. On macOS and Linux also remove the `start` launcher. Preserve `data`, receiver state and backups. Removing the program leaves an existing installation directory in place. Move that directory aside before reinstalling.
+Stop Lite and keep the entire existing installation, including `data`. Use the paths below for a default installation. Pick a new backup name each time and keep the same name in the restore command. Keep backups private. They contain unsanitized evidence without additional encryption.
+
+On Windows x64, open 64-bit PowerShell.
+
+```powershell
+$Lite = Join-Path $env:LOCALAPPDATA 'BlueSOC-Lite'
+& "$Lite\app\bluesoc.exe" backup -db "$Lite\data\evidence.db" -file "$Lite\data\backup-01.db"
+```
+
+On macOS or Linux, open a terminal.
+
+```sh
+"$HOME/.blue-soc/app/bin/bluesoc" backup -db "$HOME/.blue-soc/data/evidence.db" -file "$HOME/.blue-soc/data/backup-01.db"
+```
+
+1. If you used Fleet, preserve the matching receiver directory, workspace, TLS settings, database and credentials together. An evidence backup alone cannot restore receiver identity. Use the [connection guide](fleet-quickstart.md) or [paired Team recovery](team-recovery.md).
+2. For an evidence-only update, move the stopped installation to an unused private location. Use the examples below if you named the old directory `.blue-soc-prior` or `BlueSOC-Lite-prior`. **Do not use the one-command shortcut during recovery.** It starts Lite immediately and initializes a database. Install without starting, then restore the backup into the fresh home. Verify a known event, note and saved test before reopening without `-restore`.
+3. To uninstall the program after stopping it, remove only `app` under `%LOCALAPPDATA%\BlueSOC-Lite` or `~/.blue-soc`. On macOS and Linux also remove the `start` launcher. Preserve `data`, receiver state and backups. Removing the program leaves an existing installation directory in place. Move that directory aside before reinstalling.
 
 ### Restore the saved database during an update
 

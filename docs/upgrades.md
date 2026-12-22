@@ -4,12 +4,9 @@ Never test an upgrade against the only working installation. Keep the original d
 
 ## Lite
 
-1. Stop only the Blue SOC instance being upgraded.
-2. Copy the SQLite database and its side files while the process is stopped. Record a SHA-256 digest and restrict access to the copy.
-3. Extract the candidate into a new directory and verify its published checksum through an independently trusted channel.
-4. Restore the copied database to a disposable path. Start the new binary against that copy on a different loopback port.
-5. Verify health, workspace counts, evidence detail, cases, saved tests, audit, import, backup, and restart.
-6. If verification fails, stop the candidate and return to the prior binary plus the untouched original database. Do not open a database already changed by a newer schema with an older binary unless its documented rollback explicitly supports that path.
+For installed Lite, follow the [backup and restore instructions](lite-preview.md#keep-your-evidence-through-an-update). Stop the selected instance and preserve the full installation. Record the digest of the backup and keep it private. If you enabled Fleet, preserve the receiver identity, workspace and address together with the database.
+
+Verify the new archive against an independently trusted checksum before extracting it. Restore into a fresh directory and check health, workspace counts, evidence, saved tests, notes, audit, import, backup and restart. For rollback, stop the new build and put the original installation back at its original path. Keep the updated copy separate.
 
 ## Team schema v2
 
@@ -17,7 +14,11 @@ Read [Team store migration](team-store.md) and [paired recovery](team-recovery.m
 
 ## Endpoint preview
 
-The endpoint has no signed update channel or service installer. Stop the foreground process, retain its private state/spool, replace the verified local binary manually, run `--status`, and restart it. Roll back to the prior binary if the state schema remains supported. Do not copy one device state to another host.
+Keep the [agent and collector together](endpoint-install.md). Preserve the original installation, its installer and its private state. Do not move one device's identity to another host.
+
+1. Stop the old foreground pair. Inspect the local queue. If delivery is authorized, drain the pending rows and confirm an exact zero pending count. Preserve the state directory separately from `tools`.
+2. On Linux or macOS use the verified new installer to run `./bluesoc-setup update -from ./tools -dir ./next`, then `./bluesoc-setup verify -dir ./next`. If interrupted, use the same installer with `recover -from ./tools -dir ./next`. If the target differs, keep both directories and use a fresh destination.
+3. Check the new pair with `./next/bluesoc-agent status -state ./device`. Review scope and pause state before restarting. Keep only one pair active with that device identity. For rollback stop and drain the new pair, then use the verified original pair. Agent 0.1.0 ignores the newer pause marker.
 
 ## Candidate rule
 

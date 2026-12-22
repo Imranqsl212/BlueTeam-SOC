@@ -47,6 +47,29 @@ test('Each quickstart uses the reviewed installer, demo and animation', () => {
   for (const hash of hashes) assert.ok(read('docs/lite-preview.md').includes(hash))
 })
 
+test('Windows backups stand alone and upgrades keep the verified endpoint pair', () => {
+  const commands = [
+    "$Lite = Join-Path $env:LOCALAPPDATA 'BlueSOC-Lite'",
+    String.raw`& "$Lite\app\bluesoc.exe" backup -db "$Lite\data\evidence.db" -file "$Lite\data\backup-01.db"`,
+  ].join('\n')
+  for (const file of ['ops/windows/RUN.md', 'docs/lite-preview.md']) {
+    const snippets = [...read(file).matchAll(/```powershell\n([\s\S]*?)\n```/gu)]
+    assert(
+      snippets.some(([, body]) => body === commands),
+      'standalone backup in ' + file,
+    )
+  }
+  const guide = read('docs/upgrades.md')
+  assert.doesNotMatch(guide, /--status/u)
+  for (const step of [
+    'update -from ./tools -dir ./next',
+    'verify -dir ./next',
+    'recover -from ./tools -dir ./next',
+  ]) {
+    assert(guide.includes(step) && read('docs/endpoint-install.md').includes(step), step)
+  }
+})
+
 // Run the real platform dispatch and SHA check against a local synthetic tarball.
 // Substituting one pin at a time also checks that all the other pins remain distinct.
 function sandbox(t, os, cpu) {

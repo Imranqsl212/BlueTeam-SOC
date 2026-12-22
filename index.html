@@ -1,0 +1,692 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+  <link rel="icon" href="data:,">
+  <title>The third export · Blue SOC interactive demo</title>
+  <style>
+    :root {
+      --bg: #0d141e;
+      --panel: #141f2d;
+      --surface: #1c2a3b;
+      --line: #2b3b4f;
+      --muted: #abbcd0;
+      --ink: #f1f6fb;
+      --mint: #58e1ca;
+      --gold: #ffd08a;
+      --red: #ffa99f;
+      --mono: ui-monospace, 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+    }
+    * { box-sizing: border-box }
+    body {
+      background: var(--bg);
+      color: var(--ink);
+      font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+      margin: 0;
+    }
+    [hidden] { display: none !important }
+    :focus-visible { outline: 3px solid #93bfff; outline-offset: 2px }
+    svg {
+      width: 18px;
+      height: 18px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.75;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      flex-shrink: 0;
+    }
+    button, input {
+      font: inherit;
+      color: inherit;
+      background: none;
+      border: 1px solid transparent;
+      border-radius: 7px;
+      padding: 0;
+    }
+    button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      cursor: pointer;
+      min-height: 40px;
+      font-weight: 550;
+    }
+    button:disabled { color: #92a5ba; cursor: default }
+    button:not(:disabled):hover { background-color: var(--surface); color: var(--ink) }
+    code, pre, input, time { font: 13px/1.55 var(--mono) }
+    code, pre { overflow-wrap: anywhere; white-space: pre-wrap }
+    h1, h2, h3, p, pre, dl, dd { margin: 0 }
+    h1 { font-size: clamp(26px, 3.5vw, 34px); line-height: 1.2; letter-spacing: -.04em; font-weight: 650 }
+    h2 { display: flex; align-items: center; gap: 10px; font-size: 16px; letter-spacing: -.02em }
+    h2 svg { color: var(--muted) }
+    h3 { font-size: 20px; font-weight: 620; letter-spacing: -.03em; line-height: 1.3; overflow-wrap: anywhere }
+    p, dt, footer, .secondary { color: var(--muted) }
+    .row { display: flex; align-items: center; gap: 10px }
+    .between { justify-content: space-between }
+    .wrap { width: min(1160px, 93%); margin: auto }
+    header { background: var(--panel); border-bottom: 1px solid var(--line) }
+    header .wrap { min-height: 64px }
+    .logo { font-size: 20px; letter-spacing: -.035em; font-weight: 680 }
+    .logo svg { width: 25px; height: 25px; color: var(--mint); stroke-width: 2 }
+    .tag { margin-left: 7px; padding-left: 17px; border-left: 1px solid #415167; color: var(--muted); font-size: 14px }
+    .small { font-size: 13px }
+    .quiet { color: var(--muted); padding: 0 11px }
+    .outline { background-color: var(--panel); border-color: #40526b; padding: 0 14px }
+    .outline svg { width: 16px }
+    .primary { background: var(--mint); color: #072721; min-height: 44px; padding: 0 18px; font-weight: 650 }
+    .primary:not(:disabled):hover { color: #072721; background: #88efdd }
+    .primary:disabled { background: var(--surface) }
+    .intro { margin: 32px 0 25px; gap: 18px; flex-wrap: wrap }
+    .intro p { margin-top: 7px; font-size: 15px }
+    nav { gap: 4px; display: flex; align-items: center }
+    nav button { color: var(--muted); padding: 5px 10px; font-size: 13px }
+    nav button span {
+      font: 13px var(--mono);
+      border: 1px solid #455970;
+      width: 24px;
+      height: 24px;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+    }
+    nav [aria-current] { color: var(--mint) }
+    nav [aria-current] span { background: var(--mint); border-color: transparent; color: var(--bg) }
+    nav::before, nav::after { content: ''; height: 1px; width: 22px; background: #384961 }
+    #compare { order: 2 }
+    nav::before { order: 1 }
+    nav::after { order: 3 }
+    #test { order: 4 }
+    .desk {
+      display: grid;
+      grid-template-columns: minmax(0, 1.1fr) minmax(380px, 1fr);
+      border: 1px solid var(--line);
+      border-radius: 13px;
+      background: var(--panel);
+    }
+    .timeline { background: #101925; border-right: 1px solid var(--line); border-radius: 13px 0 0 13px }
+    .bar {
+      min-height: 62px;
+      padding: 8px 22px;
+      border-bottom: 1px solid var(--line);
+      background: var(--panel);
+      border-top-left-radius: inherit;
+      border-top-right-radius: inherit;
+    }
+    .tabs { display: flex; border-radius: 7px; padding: 3px; background-color: var(--bg) }
+    .tabs button { padding: 2px 12px; border-radius: 5px; color: var(--muted); min-height: 32px; font-size: 13px }
+    .tabs [aria-pressed="true"] { background: #26374b; color: var(--ink) }
+    .tabs [aria-pressed="true"]:hover { background: #30445c }
+    .case-meta { font-size: 12px; padding: 14px 22px 9px; color: var(--muted) }
+    .case-meta svg { width: 15px }
+    #events { padding: 0 0 11px }
+    .event {
+      position: relative;
+      display: grid;
+      width: 100%;
+      grid-template-columns: max-content 30px minmax(0, 1fr) auto 34px;
+      min-height: 58px;
+      padding: 6px 22px 6px 19px;
+      text-align: left;
+      gap: 13px;
+      border: none;
+      border-left: 3px solid transparent;
+      border-radius: 0;
+      font-weight: 400;
+    }
+    .event:focus-visible { outline-offset: -3px }
+    .event .track { height: 100%; display: grid; place-items: center; position: relative }
+    .track::before {
+      content: '';
+      position: absolute;
+      width: 1px;
+      top: -7px;
+      bottom: -7px;
+      background: #34455c;
+    }
+    .event:first-child .track::before { top: 50% }
+    .event:last-child .track::before { bottom: 50% }
+    .track svg {
+      position: relative;
+      color: var(--muted);
+      border-radius: 50%;
+      padding: 6px;
+      width: 30px;
+      height: 30px;
+      background: var(--surface);
+      border: 1px solid #33475d;
+    }
+    .alert .track svg { color: var(--gold); background: #332b24; border-color: #594431 }
+    .event .name { display: block; font-weight: 570; overflow-wrap: anywhere }
+    .event small { display: block; font-size: 12px; color: var(--muted); overflow-wrap: anywhere }
+    time, .event code { color: var(--muted); text-align: right }
+    .event .status { font-size: 12px; font-weight: 600; color: var(--gold) }
+    .event .status.kept { color: var(--mint) }
+    .event .status.removed { color: var(--muted) }
+    .event[aria-pressed="true"] { background: #133636; border-left-color: var(--mint) }
+    .event[aria-pressed="true"]:hover { background: #174343 }
+    .event[aria-pressed="true"] time, .event[aria-pressed="true"] code { color: var(--mint) }
+    .panel { min-width: 0; display: flex; flex-direction: column; border-top-right-radius: 13px }
+    .content { padding: 22px 24px; display: flex; flex-direction: column; gap: 19px; flex: 1 }
+    .eyebrow { font-size: 12px; color: var(--muted); margin-bottom: 6px }
+    .eyebrow code { color: var(--mint); font-weight: 600; margin-right: 6px }
+    .lineage { display: grid; gap: 10px; margin-bottom: 20px }
+    .node {
+      position: relative;
+      border-radius: 8px;
+      background: var(--surface);
+      padding: 10px 14px;
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 13px;
+      border: 1px solid #32455b;
+    }
+    .node code { display: block }
+    .node > svg { color: var(--muted); width: 20px; height: 20px }
+    .node.current { background: #143535; border-color: #27615d }
+    .node.current svg, .node.current small { color: var(--mint) }
+    .node + .node { margin-left: 34px }
+    .node + .node::before {
+      content: '';
+      position: absolute;
+      top: -11px;
+      left: -24px;
+      height: calc(50% + 10px);
+      width: 22px;
+      border: solid #597489;
+      border-width: 0 0 1.5px 1.5px;
+      border-bottom-left-radius: 7px;
+    }
+    dl { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 18px }
+    dt, .node small { font-size: 12px; color: var(--muted) }
+    dd { font-size: 14px }
+    #raw { background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 15px }
+    .note { display: flex; gap: 10px; font-size: 13px; color: var(--muted) }
+    .note svg { color: var(--gold); margin-top: 1px }
+    .actions { border-top: 1px solid var(--line); padding: 16px 24px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap }
+    .actions p { font-size: 13px }
+    .actions button:last-child { margin-left: auto }
+    .rules { padding: 0 15px; background: var(--bg); border-radius: 8px; border: 1px solid var(--line) }
+    .rule { padding: 14px 0 }
+    .rule + .rule { border-top: 1px solid var(--line) }
+    .rule .row { margin-bottom: 6px }
+    .rule code { display: block }
+    .mint { color: var(--mint) }
+    .gold { color: var(--gold) }
+    .red { color: var(--red) }
+    #trace { font-size: 14px }
+    #trace strong { display: block; margin-bottom: 5px }
+    .expectation { display: flex; align-items: center; gap: 13px; min-height: 40px; border-top: 1px solid var(--line) }
+    .expectation strong { margin-left: auto }
+    input { padding: 11px; width: 100%; background: var(--bg); border-color: #40526b }
+    label { font-size: 13px; font-weight: 550 }
+    .edit { flex-wrap: wrap; gap: 2px 10px; margin-bottom: 4px }
+    #break { color: var(--mint); font-size: 13px }
+    #verdict { font-weight: 600 }
+    footer { min-height: 62px; font-size: 13px; padding: 15px 0 }
+    footer svg { width: 16px }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+    @media (max-width: 1060px) {
+      .intro { margin: 22px 0 15px; gap: 10px }
+      .event { gap: 8px; padding-left: 11px; padding-right: 14px }
+      .case-meta, .bar, .content, .actions { padding-left: 14px; padding-right: 14px }
+    }
+    @media (max-width: 880px) {
+      .wrap { width: min(640px, 94%) }
+      .intro { gap: 14px }
+      .intro p { font-size: 14px }
+      .desk { display: flex; flex-direction: column; border: none; background: none; gap: 14px }
+      .timeline, .panel { border: 1px solid var(--line); border-radius: 10px }
+      .panel { background: var(--panel); scroll-margin-top: 12px }
+      .desk:has(#evidence[hidden]) .panel { order: -1 }
+      .event { min-height: 54px }
+      .tabs button { min-height: 36px }
+      .bar { min-height: 56px }
+      .content { gap: 16px; padding-top: 16px; padding-bottom: 16px }
+      .actions { padding-top: 12px; padding-bottom: 12px }
+      nav { width: 100%; justify-content: space-between; scroll-margin-top: 8px }
+      nav::before, nav::after { flex: 1 }
+      header .wrap { min-height: 56px }
+      .tag { font-size: 13px; padding-left: 12px; margin-left: 2px }
+    }
+    @media (max-width: 490px) {
+      .logo { font-size: 18px; gap: 6px }
+      .logo svg { width: 22px }
+      .intro { margin: 20px 0 12px; gap: 8px }
+      .tag { font-size: 12px; padding-left: 9px; margin-left: 0 }
+      nav button { padding: 0 3px; gap: 6px }
+      nav button span { width: 21px; height: 21px; font-size: 12px }
+      .event { grid-template-columns: max-content minmax(0, 1fr) auto 23px; gap: 6px }
+      .event .track { display: none }
+      .event .name, dd { font-size: 13px }
+      .event small, .event .status { font-size: 11px }
+      time, .event code { font-size: 11px }
+      .case-meta, .bar, .content, .actions { padding-left: 12px; padding-right: 12px }
+      .bar { gap: 6px }
+      .tabs button { padding: 2px 9px }
+      .node { padding: 9px; gap: 8px }
+      .node code { font-size: 12px }
+      .node + .node { margin-left: 21px }
+      .node + .node::before { width: 13px; left: -15px }
+      .actions button { flex-grow: 1 }
+      .actions { gap: 6px }
+      .actions p { display: none }
+      .primary { padding: 0 12px }
+      .quiet, .outline { padding: 0 9px }
+      .content h3 { font-size: 18px }
+      #draft { font-size: 16px }
+    }
+  </style>
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="shield" viewBox="0 0 24 24"><path d="M12 2 3.8 5.5V12c0 4.8 3.5 8 8.2 10 4.7-2 8.2-5.2 8.2-10V5.5ZM12 2v20"/></symbol>
+      <symbol id="reset-icon" viewBox="0 0 24 24"><path d="M3 5v6h6M3.4 11A8.7 8.7 0 1 1 5 17"/></symbol>
+      <symbol id="timeline-icon" viewBox="0 0 24 24"><path d="M5 6v4m0 4v4m6-14h10m-10 8h10m-10 8h10"/><circle cx="5" cy="4" r="2"/><circle cx="5" cy="12" r="2"/><circle cx="5" cy="20" r="2"/></symbol>
+      <symbol id="login" viewBox="0 0 24 24"><path d="M2 12h13m-5-5 5 5-5 5m4-14h6v18h-6"/></symbol>
+      <symbol id="process_start" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><path d="M6 10v5q0 3 3 3h5"/></symbol>
+      <symbol id="file_create" viewBox="0 0 24 24"><path d="M5 2h9l5 5v15H5zm9 0v6h5m-7 3v7m-3.5-3.5h7"/></symbol>
+      <symbol id="dns_query" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4" ry="10"/><path d="M2 12h20"/></symbol>
+      <symbol id="inspect" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
+      <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+      <symbol id="alert" viewBox="0 0 24 24"><path d="M12 3a6.8 6.8 0 0 1 7 7v3l2 4H3l2-4v-3a6.8 6.8 0 0 1 7-7Zm-2 17q2 2 4 0"/></symbol>
+      <symbol id="monitor" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M12 17v4m-5 0h10"/></symbol>
+      <symbol id="test-icon" viewBox="0 0 24 24"><path d="M8 3h8m-6 0v6L3 20q0 1 2 1h14q2 0 2-1L14 9V3M7 14h10"/></symbol>
+    </defs>
+  </svg>
+  <header>
+    <div class="wrap row between">
+      <div class="row">
+        <strong class="logo row"><svg aria-hidden="true"><use href="#shield"/></svg>Blue SOC</strong>
+        <span class="tag">Interactive demo</span>
+      </div>
+      <button id="reset" class="outline small"><svg aria-hidden="true"><use href="#reset-icon"/></svg>Reset</button>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="intro row between">
+      <div>
+        <h1>The third export</h1>
+        <p id="prompt">Three exports triggered alerts. Which one had a different parent?</p>
+      </div>
+      <nav aria-label="Demo steps">
+        <button id="investigate" aria-current="step"><span>1</span>Investigate</button>
+        <button id="compare"><span>2</span>Compare</button>
+        <button id="test" disabled><span>3</span>Test</button>
+      </nav>
+    </div>
+    <noscript>Enable JavaScript to inspect the synthetic events and test the rule in this browser.</noscript>
+    <div class="desk">
+      <section class="timeline" aria-label="Case timeline">
+        <div class="bar row between">
+          <h2><svg aria-hidden="true"><use href="#timeline-icon"/></svg>Timeline</h2>
+          <div class="tabs" role="group" aria-label="Filter timeline">
+            <button id="all">All events</button>
+            <button id="alerts">Alerts</button>
+          </div>
+        </div>
+        <div class="row between case-meta">
+          <span class="row"><svg aria-hidden="true"><use href="#monitor"/></svg>LAB-01</span>
+          <span>10 Mar 2026 · UTC</span>
+        </div>
+        <div id="events" role="group" aria-label="Select an event"></div>
+      </section>
+      <section class="panel" id="evidence" aria-label="Evidence">
+        <div class="bar row between">
+          <h2><svg aria-hidden="true"><use href="#inspect"/></svg>Evidence</h2>
+          <div class="tabs" role="group" aria-label="Evidence view">
+            <button id="fields-tab">Fields</button>
+            <button id="raw-tab">Raw</button>
+          </div>
+        </div>
+        <div class="content">
+          <div>
+            <div class="eyebrow"><code id="event-id"></code><span id="kind"></span></div>
+            <h3 id="name"></h3>
+          </div>
+          <div id="fields">
+            <div class="lineage" id="lineage"></div>
+            <dl>
+              <div><dt>Event time</dt><dd id="time"></dd></div>
+              <div><dt>Account</dt><dd>demo-analyst</dd></div>
+              <div><dt>Source</dt><dd>demo-win-01</dd></div>
+              <div><dt>Input position</dt><dd id="position"></dd></div>
+            </dl>
+          </div>
+          <pre id="raw" hidden></pre>
+          <div class="note"><svg aria-hidden="true"><use href="#alert"/></svg><span id="reason"></span></div>
+        </div>
+        <div class="actions">
+          <p>Try a parent process check.</p>
+          <button class="primary" id="next">Compare rules <svg aria-hidden="true"><use href="#arrow"/></svg></button>
+        </div>
+      </section>
+      <section class="panel" id="comparison" aria-label="Rule comparison" hidden>
+        <div class="bar row between">
+          <h2><svg aria-hidden="true"><use href="#process_start"/></svg>Compare rules</h2>
+          <span class="small secondary">Preview</span>
+        </div>
+        <div class="content">
+          <h3 id="difference"></h3>
+          <div class="rules">
+            <div class="rule">
+              <div class="row between"><strong>Rule A</strong><span class="gold" id="before"></span></div>
+              <code>Image ends with \LedgerExport.exe</code>
+            </div>
+            <div class="rule">
+              <div class="row between"><strong>Rule B</strong><span class="mint" id="after"></span></div>
+              <code>Image ends with \LedgerExport.exe</code>
+              <code class="mint">+ ParentImage ends with \SheetViewer.exe</code>
+            </div>
+          </div>
+          <div id="trace"><strong id="outcome"></strong><p id="explanation"></p></div>
+          <p class="small" id="summary"></p>
+        </div>
+        <div class="actions">
+          <button id="back" class="quiet">View evidence</button>
+          <button id="save" class="primary">Save regression <svg aria-hidden="true"><use href="#arrow"/></svg></button>
+        </div>
+      </section>
+      <section class="panel" id="regression" aria-label="Regression test" hidden>
+        <div class="bar row between">
+          <h2><svg aria-hidden="true"><use href="#test-icon"/></svg>Regression test</h2>
+          <span class="small secondary">Rule B</span>
+        </div>
+        <div class="content">
+          <div><h3 id="verdict"></h3><p id="hint" class="small"></p></div>
+          <div id="checks"></div>
+          <div>
+            <div class="row between edit">
+              <label for="draft">ParentImage ends with</label>
+              <button id="break" class="quiet">Try broken edit</button>
+            </div>
+            <input id="draft" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="90" aria-describedby="syntax">
+            <p id="syntax" class="small">Enter a filename. The saved expectations stay fixed.</p>
+          </div>
+        </div>
+        <div class="actions">
+          <button id="restore" class="quiet">Restore saved rule</button>
+          <button id="run" class="primary">Run test</button>
+        </div>
+      </section>
+    </div>
+    <div role="status" class="sr-only" id="status"></div>
+    <footer class="row">
+      <svg aria-hidden="true"><use href="#shield"/></svg>
+      <span>Synthetic data only. This demo runs in your browser. Reset or reload to clear your changes.</span>
+    </footer>
+  </main>
+  <template id="row">
+    <button class="event">
+      <time></time>
+      <span class="track"><svg aria-hidden="true"><use/></svg></span>
+      <span><span class="name"></span><small></small></span>
+      <span class="status"></span>
+      <code></code>
+    </button>
+  </template>
+  <template id="node">
+    <div class="node">
+      <svg aria-hidden="true"><use/></svg>
+      <div><small></small><code></code></div>
+      <code class="secondary"></code>
+    </div>
+  </template>
+  <template id="check">
+    <div class="expectation">
+      <code></code><span></span><strong></strong>
+    </div>
+  </template>
+
+  <!-- Embedded in arrival order so this single page also works from file://. -->
+  <script id="fixture" type="application/x-ndjson">
+{"id":"e01","ts":"2026-03-10T09:00:00Z","kind":"login","result":"success"}
+{"id":"e02","ts":"2026-03-10T09:00:05Z","kind":"process_start","proc":"p1","Image":"C:\\Lab\\Scheduler.exe"}
+{"id":"e03","ts":"2026-03-10T09:00:10Z","kind":"process_start","proc":"p2","parent":"p1","Image":"C:\\Lab\\LedgerExport.exe","ParentImage":"C:\\Lab\\Scheduler.exe"}
+{"id":"e04","ts":"2026-03-10T09:00:20Z","kind":"process_start","proc":"p3","parent":"p1","Image":"C:\\Lab\\LedgerExport.exe","ParentImage":"C:\\Lab\\Scheduler.exe"}
+{"id":"e06","ts":"2026-03-10T09:00:40Z","kind":"process_start","proc":"p5","parent":"p4","Image":"C:\\Lab\\LedgerExport.exe","ParentImage":"C:\\Lab\\SheetViewer.exe"}
+{"id":"e05","ts":"2026-03-10T09:00:30Z","kind":"process_start","proc":"p4","Image":"C:\\Lab\\SheetViewer.exe"}
+{"id":"e07","ts":"2026-03-10T09:00:45Z","kind":"file_create","proc":"p5","path":"C:\\Lab\\summary.csv"}
+{"id":"e08","ts":"2026-03-10T09:00:50Z","kind":"dns_query","proc":"p5","domain":"reports.example.invalid"}
+  </script>
+  <script>
+    const el = id => document.getElementById(id)
+    const copy = id => el(id).content.firstElementChild.cloneNode(true)
+    const source = el('fixture').textContent.trim().split('\n').map(line => JSON.parse(line))
+    const events = [...source].sort((a,b) => a.ts.localeCompare(b.ts) || a.id.localeCompare(b.id))
+    const file = path => path?.split('\\').at(-1)
+    const original = 'SheetViewer.exe'
+    const endsWith = (path, name) => path?.toLowerCase().endsWith('\\' + name.toLowerCase())
+    const ruleA = e => e.kind === 'process_start' && endsWith(e.Image, 'LedgerExport.exe')
+    const ruleB = (e, parent = original) => ruleA(e) && endsWith(e.ParentImage, parent)
+    const alerts = events.filter(ruleA)
+    const kept = alerts.filter(e => ruleB(e))
+    const removed = alerts.filter(e => !ruleB(e))
+    const ids = rows => rows.map(e => e.id).join(', ')
+    const kinds = {
+      login: 'Sign-in',
+      process_start: 'Process start',
+      file_create: 'File created',
+      dns_query: 'DNS query'
+    }
+    const nameOf = e => file(e.Image) ?? file(e.path) ?? e.domain ?? 'Sign-in · ' + e.result
+    const compact = matchMedia('(max-width: 880px)')
+    const steps = ['investigate', 'compare', 'test']
+    const panels = ['evidence', 'comparison', 'regression']
+    const prompts = [
+      el('prompt').textContent,
+      'Select an alert to see why the parent check changes its result.',
+      'Run the saved test, then try a change that misses the third export.'
+    ]
+    let step, selected, alertsOnly, saved
+    const draft = el('draft')
+    el('all').textContent = 'All ' + events.length
+    el('alerts').textContent = 'Alerts ' + alerts.length
+    el('before').textContent = ids(alerts)
+    el('after').textContent = ids(kept)
+    el('difference').textContent = alerts.length + ' matches → ' + kept.length + ' match'
+    el('summary').textContent = 'Keep ' + ids(kept) + '. Exclude ' + ids(removed) + '. No new matches. The original alerts stay in the case.'
+
+    function createEvent(e) {
+      const row = copy('row')
+      row.id = e.id
+      row.querySelector('time').textContent = e.ts.slice(11,19)
+      row.querySelector('time').dateTime = e.ts
+      row.querySelector('use').setAttribute('href', '#' + e.kind)
+      row.querySelector('.name').textContent = nameOf(e)
+      row.querySelector('small').textContent = e.ParentImage ? 'Via ' + file(e.ParentImage) :
+        e.kind === 'login' ? 'demo-analyst' : kinds[e.kind]
+      row.querySelector('code').textContent = e.id
+      row.classList.toggle('alert', ruleA(e))
+      row.onclick = () => select(e)
+      row.onkeydown = event => {
+        if (!['ArrowDown','ArrowUp'].includes(event.key)) return
+        event.preventDefault()
+        const shown = alertsOnly ? alerts : events
+        const next = shown[shown.indexOf(e) + (event.key === 'ArrowDown' ? 1 : -1)]
+        if (!next) return
+        el(next.id).focus()
+        select(next, false)
+      }
+      el('events').append(row)
+    }
+
+    function renderRows() {
+      el('all').setAttribute('aria-pressed', !alertsOnly)
+      el('alerts').setAttribute('aria-pressed', alertsOnly)
+      for (const e of events) {
+        const row = el(e.id)
+        row.hidden = alertsOnly && !ruleA(e)
+        row.setAttribute('aria-pressed', selected === e)
+        const status = row.querySelector('.status')
+        status.className = 'status'
+        if (ruleA(e)) {
+          status.textContent = 'Alert'
+          if (step === 1) {
+            status.textContent = ruleB(e) ? 'Kept' : 'Removed'
+            status.classList.add(ruleB(e) ? 'kept' : 'removed')
+          }
+        }
+      }
+    }
+
+    function node(e, label, current) {
+      const item = copy('node')
+      item.classList.toggle('current', current)
+      item.querySelector('use').setAttribute('href', '#' + e.kind)
+      item.querySelector('small').textContent = label + (e.proc ? ' · ' + e.proc : '')
+      item.querySelector('code').textContent = e.Image ?? e.path ?? e.domain ?? e.result
+      item.querySelector('.secondary').textContent = e.id
+      el('lineage').append(item)
+    }
+
+    function showEvidence(e) {
+      el('event-id').textContent = e.id
+      el('kind').textContent = kinds[e.kind]
+      el('name').textContent = nameOf(e)
+      el('raw').textContent = JSON.stringify(e,null,2)
+      el('time').textContent = e.ts.slice(11,19) + ' UTC'
+      el('position').textContent = 'Line ' + (source.indexOf(e) + 1) + ' of ' + source.length
+      el('lineage').replaceChildren()
+      const parentId = e.kind === 'process_start' ? e.parent : e.proc
+      const parent = events.find(item => item.kind === 'process_start' && item.proc === parentId)
+      if (parent) node(parent, e.parent ? 'Parent process' : 'Process', false)
+      node(e, e.Image ? 'Process' : kinds[e.kind], true)
+      el('reason').textContent = ruleA(e) ? 'Rule A matched the export filename. It ignores which process launched the export.'
+        : e.kind === 'dns_query' ? 'This process queried a domain. A DNS query alone cannot establish a connection or file transfer.'
+        : 'Context only. Rule A looks for process starts with the filename LedgerExport.exe.'
+      el('outcome').textContent = e.id + ' · ' + (ruleB(e) ? 'Kept' : ruleA(e) ? 'Removed' : 'No match in either rule')
+      el('explanation').textContent = !ruleA(e) ? el('reason').textContent :
+        'The image matches both rules. ' + file(e.ParentImage) +
+        (ruleB(e) ? ' also passes the parent check.' : ' fails the parent check.')
+    }
+
+    function evidenceView(raw) {
+      el('fields-tab').setAttribute('aria-pressed', !raw)
+      el('raw-tab').setAttribute('aria-pressed', raw)
+      el('fields').hidden = raw
+      el('raw').hidden = !raw
+    }
+
+    function select(e, reveal = true) {
+      selected = e
+      if (step === 2) go(0, false)
+      renderRows()
+      showEvidence(e)
+      el('status').textContent = step === 0 ? e.id + ' ' + nameOf(e) + ' ' + el('reason').textContent :
+        el('outcome').textContent + '. ' + el('explanation').textContent
+      if (reveal && compact.matches) el(panels[step]).scrollIntoView({block:'nearest'})
+    }
+
+    function go(index, focus = true) {
+      step = index
+      steps.forEach((id,i) => {
+        if (step === i) el(id).setAttribute('aria-current','step')
+        else el(id).removeAttribute('aria-current')
+        el(panels[i]).hidden = step !== i
+      })
+      el('prompt').textContent = prompts[step]
+      el('test').disabled = !saved
+      renderRows()
+      showEvidence(selected)
+      if (focus) {
+        const panel = el(panels[step])
+        panel.tabIndex = -1
+        panel.focus({ preventScroll:true })
+        if (compact.matches) document.querySelector('nav').scrollIntoView()
+        el('status').textContent = prompts[step]
+      }
+    }
+
+    function filter(only) {
+      alertsOnly = only
+      if (only && !ruleA(selected)) selected = kept[0]
+      renderRows()
+      showEvidence(selected)
+    }
+
+    function regression(run = false) {
+      const parent = draft.value.trim()
+      const valid = parent && !/[\\/]/.test(parent)
+      const changed = parent !== original
+      el('run').disabled = !valid
+      el('run').textContent = changed ? 'Test draft' : 'Run test'
+      el('restore').disabled = !changed
+      el('checks').replaceChildren()
+      const missed = [], extra = []
+      for (const {event,expected} of saved) {
+        const check = copy('check')
+        check.querySelector('code').textContent = event.id
+        check.querySelector('span').textContent = expected ? 'Must match' : 'Must stay excluded'
+        const result = check.querySelector('strong')
+        if (run) {
+          const match = ruleB(event, parent)
+          if (match !== expected) (expected ? missed : extra).push(event)
+          result.textContent = match === expected ? 'Passed' : match ? 'Unexpected' : 'Missed'
+          result.className = match === expected ? 'mint' : 'red'
+        } else {
+          result.textContent = 'Pending'
+          result.className = 'secondary'
+        }
+        el('checks').append(check)
+      }
+      const passed = !missed.length && !extra.length
+      const errors = [missed.length && 'Missed · ' + ids(missed), extra.length && 'Unexpected · ' + ids(extra)].filter(Boolean)
+      const verdict = el('verdict')
+      verdict.className = !run ? '' : passed ? 'mint' : 'red'
+      verdict.textContent = run ? (passed ? 'Passed · ' + ids(kept) : errors.join(' / ')) :
+        !valid ? 'Check the parent name' : changed ? 'Draft ready' : 'Regression saved'
+      el('hint').textContent = !valid ? 'Enter a filename with no path separators.' :
+        !run ? (changed ? 'Test the new parent against all three expectations.' : 'Run the test to check the saved parent.') :
+        passed ? 'All three checks passed. Try a broken edit to see what the test catches.' :
+        'Restore the saved rule and run the test again.'
+      if (run) el('status').textContent = verdict.textContent + '. ' + el('hint').textContent
+    }
+
+    function reset() {
+      alertsOnly = compact.matches
+      selected = kept[0]
+      saved = null
+      draft.value = original
+      el('checks').replaceChildren()
+      el('verdict').textContent = ''
+      el('hint').textContent = ''
+      evidenceView(false)
+      go(0,false)
+    }
+    events.forEach(createEvent)
+    steps.forEach((id,i) => el(id).onclick = () => go(i))
+    el('reset').onclick = () => { reset(); el('status').textContent = 'Demo reset.' }
+    el('all').onclick = () => filter(false)
+    el('alerts').onclick = () => filter(true)
+    el('fields-tab').onclick = () => evidenceView(false)
+    el('raw-tab').onclick = () => evidenceView(true)
+    el('next').onclick = () => go(1)
+    el('back').onclick = () => go(0)
+    el('save').onclick = () => {
+      saved = alerts.map(event => ({event,expected:ruleB(event)}))
+      draft.value = original
+      regression()
+      go(2)
+    }
+    el('run').onclick = () => regression(true)
+    draft.oninput = () => regression()
+    draft.onkeydown = event => { if (event.key === 'Enter') el('run').click() }
+    function edit(name) {
+      draft.value = name
+      regression()
+      el('run').focus()
+      el('status').textContent = 'Parent set to ' + name + '. ' + el('hint').textContent
+    }
+    el('break').onclick = () => edit('DifferentParent.exe')
+    el('restore').onclick = () => edit(original)
+    reset()
+  </script>
+</body>
+</html>

@@ -220,6 +220,25 @@ export function isolatedDevices(supplied) {
         if (runner.exitCode === null) await exec(['sh', '-c', 'kill -TERM "$(cat /tmp/agent.pid)"'])
         await done
       },
+      queue: async () => JSON.parse(await exec(command('queue'))),
+      pauseAgent: async () => {
+        assert.match(await exec(command('pause')), /Agent paused/)
+        await until(() => runner.exitCode !== null, 'local pause')
+        assert.equal((await done)[0], 0)
+      },
+      remove: async () => {
+        assert(supplied?.setup, 'removal needs the verified installer')
+        assert.match(
+          await exec(['/tmp/setup', 'remove', '-dir', '/tmp/target/debug']),
+          /Removed the matching binaries/,
+        )
+        await exec([
+          'sh',
+          '-c',
+          'test ! -e /tmp/target/debug && test -s /tmp/device/identity.json && test -s /tmp/device/collector/ack',
+        ])
+      },
+      // Only interrupt the relay. Keep the process sampling into its queue.
       pause: () => {
         online = false
         socket?.destroy()

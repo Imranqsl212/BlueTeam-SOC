@@ -9,6 +9,7 @@ import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from 'playwright-core'
 import { snapshot, sha256 } from '../fleetdirect/inputs.mjs'
+import { checkLedger } from '../fleetlab/ledger.mjs'
 import { isolatedDevices, pinnedInstaller, pinnedProducts, until } from '../fleetlab/linux.mjs'
 
 process.umask(0o077)
@@ -635,7 +636,12 @@ try {
     await writeFile(selected, verifiedArchive.buffer, { mode: 0o600, flag: 'wx' })
     const checksum = sha256(verifiedArchive.buffer)
     const wrong = (checksum[0] === '0' ? '1' : '0') + checksum.slice(1)
-    await add.locator('.fc-archive summary').click()
+    const disclosure = add.getByText('Build the endpoint package from source', { exact: true })
+    await disclosure.click()
+    assert((await add.innerText()).includes('node ops/agent/platform.mjs linux-' + arch + ' installer'))
+    await disclosure.click()
+    const archiveSummary = add.getByText('Check archive · ' + verifiedArchive.name, { exact: true })
+    await archiveSummary.click()
     await add.getByLabel('Trusted SHA-256').fill(wrong)
     await add.getByLabel('Agent archive').setInputFiles(selected)
     await add.locator('[data-archive="mismatch"]').waitFor()
@@ -653,7 +659,7 @@ try {
     await add.getByLabel('Agent archive').setInputFiles(selected)
     await add.locator('[data-archive="match"]').waitFor()
     await add.getByRole('checkbox').check()
-    await add.locator('.fc-archive summary').click()
+    await archiveSummary.click()
     result.archive_sha256 = checksum
   }
   await shot(manager, 'enrollment')
@@ -700,6 +706,8 @@ try {
     const d = await getDevice('lab-iris')
     return d?.readings.length >= 3 && d
   }, 'first device')
+  // Baseline inventory and several real health samples precede the child.
+  assert.equal(first.last_process_start, '')
   console.log('First device reporting', elapsed())
   const trigger = performance.now()
   await a.trigger()
@@ -716,6 +724,13 @@ try {
   assert.equal(digest(detail.raw), detail.event.hash)
   assert.equal(detail.event.kind, 'process_start')
   assert.equal(detail.event.attrs.name, 'sleep')
+  assert.equal(detail.event.source, 'authenticated-endpoint')
+  const source = JSON.parse(detail.event.attrs.original)
+  assert.equal(source.kind, 'process_start')
+  assert.equal(source.device_id, first.id)
+  assert.equal(source.host_alias, 'lab-iris')
+  assert.equal(source.observed_unix_ms, Date.parse(detail.event.ts))
+  assert.equal(detail.event.attrs.original_sha256, digest(detail.event.attrs.original))
   assert.equal(
     query("SELECT encode(digest,'hex') FROM bluesoc_live.events WHERE event_id='" + id + "'"),
     detail.event.hash,
@@ -723,6 +738,7 @@ try {
   await request('outside', route, undefined, 404, origin, other)
   for (const p of [one, two]) await p.locator('[data-event-id="' + id + '"]').waitFor()
   result.trigger_to_both_ms = Math.round(performance.now() - trigger)
+  assert.equal(Date.parse((await getDevice('lab-iris')).last_process_start), source.observed_unix_ms)
   await shot(one, 'live')
   await one.getByRole('link', { name: 'Original ' + id }).click()
   const fragment = new URL(one.url()).hash
@@ -900,24 +916,45 @@ try {
   )
   a.pause()
   await delay(2200)
-  await a.stop()
-  const queued = JSON.parse(await a.exec(a.command('queue')))
-  assert(queued.pending_records > 0)
+  await a.pauseAgent()
+  const queued = await a.queue()
+  assert(queued.paused && !queued.approximate && queued.pending_records > 0)
+  const spool = (await a.exec(['cat', '/tmp/device/collector/spool.jsonl'])).split('\n')
+  const pendingRows = spool.filter((raw) => JSON.parse(raw).sequence > queued.acknowledged_through)
+  assert.equal(pendingRows.length, queued.pending_records)
   result.queue = queued.pending_records
   const before = await getDevice('lab-iris')
   await stop(primary)
   primary = await boot(true, new URL(origin).port)
   assert.equal(primary.base, origin)
   a.resume()
+  // Reconnect the relay while the agent remains locally paused. Neither
+  // sending pending rows nor appending a verification row is permitted.
+  await a.exec(a.command('flush'), undefined, false)
+  await a.exec(a.command('verify'), undefined, false)
+  assert.deepEqual(await a.queue(), queued)
+  assert.equal((await getDevice('lab-iris')).events, before.events)
+  assert.match(await a.exec(a.command('resume')), /No program started/)
+  assert.deepEqual(await a.queue(), { ...queued, paused: false })
+  result.local_pause_verified = true
   await a.exec(a.command('flush'))
   const after = await getDevice('lab-iris')
   assert(after.events > before.events)
-  result.drained = JSON.parse(await a.exec(a.command('queue'))).pending_records
+  const drained = await a.queue()
+  result.drained = drained.pending_records
   assert.equal(result.drained, 0)
+  assert.equal(drained.acknowledged_through, JSON.parse(pendingRows.at(-1)).sequence)
+  for (const raw of pendingRows) {
+    const eventId = first.id + ':' + JSON.parse(raw).sequence
+    const delivered = await api('events/detail?id=' + encodeURIComponent(eventId))
+    assert.equal(delivered.event.id, eventId)
+    assert.equal(delivered.event.attrs.original_sha256, digest(raw))
+  }
   await a.exec(['sh', '-c', 'printf "0\\n" > /tmp/device/collector/ack'])
   const replay = await a.exec(a.command('flush'))
   result.duplicates = Number(replay.match(/0 new, ([1-9][0-9]*) duplicates/)?.[1])
-  assert(result.duplicates > 0)
+  assert.equal(result.duplicates, spool.length)
+  assert.deepEqual(await a.queue(), drained)
   assert.equal((await getDevice('lab-iris')).events, after.events)
   assert.equal(
     (await api('state')).cases.filter((c) => c.alerts.some((x) => x.event_id === id)).length,
@@ -925,6 +962,7 @@ try {
   )
   assert.deepEqual(await api(casePath + '/replay?version=' + winner.version), historical)
   await a.exec(a.command('rotate'))
+  await a.exec(a.command('run', '-dry-run', '-process-scope', 'pid:1'))
   a.run()
   await until(async () => (await getDevice('lab-iris')).events > after.events, 'rotated collector')
   await a.stop()
@@ -949,8 +987,25 @@ try {
   )
   await request('iris', route, undefined, 403)
   await shot(one, 'access-revoked')
+  const receipt = async (device, identity, process) => {
+    await device.exec(device.command('flush'))
+    const queue = await device.queue()
+    assert(!queue.approximate && !queue.paused && queue.pending_records === 0)
+    return { id: identity.id, alias: identity.alias, process, ack: queue.acknowledged_through }
+  }
+  const firstReceipt = await receipt(a, first, true)
+  const beforeRevoke = (await getDevice('lab-iris')).events
   await api('fleet/revoke', { id: first.id })
-  await a.exec(a.command('verify'), undefined, false)
+  const denied = async (device, accepted, previous) => {
+    await device.exec(device.command('verify'), undefined, false)
+    const status = await device.queue()
+    assert.equal(status.acknowledged_through, accepted.ack)
+    assert(status.pending_records > 0)
+    const current = await getDevice(accepted.alias)
+    assert(current.revoked)
+    assert.equal(current.events, previous)
+  }
+  await denied(a, firstReceipt, beforeRevoke)
   const old = (await getDevice('lab-lily')).events
   await until(async () => (await getDevice('lab-lily')).events > old, 'unaffected second device')
   const latest = (await api('ingestion/health?recent=50')).recent.find((e) =>
@@ -959,6 +1014,33 @@ try {
   await two.locator('[data-event-id="' + latest.id + '"]').waitFor()
   assert.deepEqual(await request('lily', route, undefined, 200, second), detail)
   await b.stop()
+  const receipts = [firstReceipt, await receipt(b, next, false)]
+  // Sample the Fleet cards only after the timed two-analyst interval and
+  // after both queues stop changing. A revoked device keeps its evidence.
+  await Promise.all([one.context().close(), two.context().close()])
+  const directory = await screen('manager', origin)
+  for (const [alias, kind] of [
+    ['lab-iris', 'process-start'],
+    ['lab-lily', 'heartbeat'],
+  ]) {
+    const latest = await getDevice(alias)
+    const card = directory.locator('[data-device="' + alias + '"]')
+    const summary = card.locator('[data-fleet-observation="' + kind + '"]')
+    await summary.waitFor()
+    const stamp = (field) => summary.locator('[data-fleet-' + field + '] time').getAttribute('datetime')
+    assert.equal(await stamp('heartbeat'), latest.readings.at(-1).ts)
+    assert.equal(await stamp('last-record'), latest.last_event)
+    if (kind === 'process-start') {
+      await card.locator('.fc-status.revoked').waitFor()
+      assert.equal(await stamp('started'), latest.last_process_start)
+      assert.equal(Date.parse(latest.last_process_start), source.observed_unix_ms)
+    } else {
+      assert.equal(latest.last_process_start, '')
+      assert.equal(await summary.locator('[data-fleet-started] time').count(), 0)
+    }
+  }
+  result.process_vs_heartbeat = true
+  await shot(directory, 'process-and-heartbeat')
   await browser.close()
   browser = undefined
   budget()
@@ -973,6 +1055,9 @@ try {
   assert.equal(count, (await api('state')).count)
   await stop(replica)
   await stop(primary)
+  const reconcile = () => checkLedger(query, tmp + '/' + place + '/projection.db', ws, receipts)
+  result.verified_before_restore = reconcile()
+  assert.equal(result.verified_before_restore, count)
   console.log('Restart, replay, access and device revocation verified', elapsed())
   // Consistent, stopped copy. No production databases are accepted by this exercise.
   run('pg_dump', ...pgArgs, '-Fc', '-f', tmp + '/team.dump', db)
@@ -992,8 +1077,24 @@ try {
   assert.equal((await getDevice('lab-iris')).revoked, true)
   assert.equal((await getDevice('lab-lily')).revoked, false)
   await request('iris', 'state', undefined, 403)
-  await a.exec(a.command('verify'), undefined, false)
+  result.verified_after_restore = reconcile()
+  assert.equal(result.verified_after_restore, count)
+  await denied(a, firstReceipt, beforeRevoke)
   await b.exec(b.command('verify'))
+  assert.equal(rows(), count + 1)
+  const lastReceipt = await receipt(b, next, false)
+  const secondCount = (await getDevice('lab-lily')).events
+  await api('fleet/revoke', { id: next.id })
+  await denied(b, lastReceipt, secondCount)
+  assert.equal(rows(), count + 1)
+  result.revoked_devices = 2
+  if (installer) {
+    await a.remove()
+    await b.remove()
+    result.removed_installations = 2
+  }
+  assert.deepEqual(await api(route), detail)
+  assert.deepEqual((await current()).notes, winner.notes)
   budget()
   assert.deepEqual(errors, [])
   Object.assign(result, {

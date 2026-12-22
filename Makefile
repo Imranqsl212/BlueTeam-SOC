@@ -60,7 +60,7 @@ stop:
 test: web
 	go test -p 2 ./...
 	node --test web/src/*.test.mjs web/src/*/*.test.mjs
-	node --test ops/local/fixture-model.test.mjs tests/fleetlab/setup-inputs.test.mjs
+	node --test ops/local/fixture-model.test.mjs tests/fleetlab/*.test.mjs
 	node --test tests/community/*.test.mjs
 package: build
 	node ops/local/package.mjs

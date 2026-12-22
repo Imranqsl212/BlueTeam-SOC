@@ -4,7 +4,7 @@ name: Windows x64 Lite preview
   workflow_dispatch:
     inputs:
       published_manifest:
-        description: Leave empty to build. For a published tag only, enter the verified SHA256SUMS digest.
+        description: Leave empty to build. For a published tag only, enter the verified windows-SHA256SUMS digest.
         required: false
         type: string
 
@@ -113,7 +113,8 @@ jobs:
           $base = 'https://github.com/Imranqsl212/BlueTeam-SOC/releases/download/v0.2.0-rc.2'
           New-Item -ItemType Directory -Path release/windows | Out-Null
           foreach ($name in 'SHA256SUMS','install-windows.ps1','one-command.txt','blue-soc-lite-windows-amd64.zip') {
-              Invoke-WebRequest -Uri "$base/$name" -OutFile "release/windows/$name" -TimeoutSec 180
+              $asset = if ($name -eq 'SHA256SUMS') { 'windows-SHA256SUMS' } else { $name }
+              Invoke-WebRequest -Uri "$base/$asset" -OutFile "release/windows/$name" -TimeoutSec 180
           }
       - name: Install without development tools using Windows PowerShell
         if: matrix.shell == 'powershell'

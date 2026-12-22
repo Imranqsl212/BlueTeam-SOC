@@ -20,6 +20,9 @@ name: Offline endpoint installers
       - 'package-lock.json'
       - 'tsconfig.json'
       - 'ops/agent/**'
+      - 'ops/local/package.mjs'
+      - 'ops/local/smoke.mjs'
+      - 'RUN.md'
       - 'go.*'
       - '.gitattributes'
       - '.github/workflows/agents.yml'
@@ -101,6 +104,7 @@ jobs:
         if: matrix.target == 'windows-amd64'
         env:
           GOPROXY: 'off'
+          CGO_ENABLED: '1'
         run: go test -mod=readonly -count=1 -timeout=6m -run '^TestWindows' ./internal/fleet ./internal/readers
       - name: Exercise the installed Windows pair with PowerShell stdin and loopback receipts
         if: matrix.target == 'windows-amd64'
@@ -172,8 +176,27 @@ jobs:
           CGO_ENABLED: '1'
           GOPROXY: 'off'
         run: |
-          app=./bluesoc
-          if [ "$RUNNER_OS" = "Windows" ]; then app=./bluesoc.exe; fi
-          go build -mod=readonly -trimpath -buildvcs=false -o "$app" .
-          go build -mod=readonly -trimpath -buildvcs=false ./cmd/soc-observe
+          set -euo pipefail
+          app=bin/bluesoc
+          observer=bin/soc-observe
+          if [ "$RUNNER_OS" = "Windows" ]; then app=bin/bluesoc.exe; observer=bin/soc-observe.exe; fi
+          go build -mod=readonly -trimpath -buildvcs=true -ldflags='-s -w' -o "$app" .
+          go build -mod=readonly -trimpath -buildvcs=true -ldflags='-s -w' -o "$observer" ./cmd/soc-observe
           node tests/agentlab/desktop.mjs "$app"
+      - name: Package, extract and start the two native Mac builds
+        if: github.event_name == 'workflow_dispatch' && runner.os == 'macOS'
+        env:
+          BLUE_SOC_PACKAGE_REVISION: ${{ github.sha }}
+          GOPROXY: 'off'
+        run: |
+          node ops/local/package.mjs
+          node ops/local/smoke.mjs
+          shasum -a 256 -c release/*.sha256
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: github.event_name == 'workflow_dispatch' && runner.os == 'macOS'
+        with:
+          name: lite-${{ matrix.target }}
+          path: release/blue-soc-lite-${{ matrix.target }}.tar.gz*
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

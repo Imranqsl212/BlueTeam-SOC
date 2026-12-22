@@ -92,6 +92,7 @@ const special = new Set([
   'docs/release-gates.json',
   'docs/support-matrix.json',
   'docs/portable.ru.md',
+  'docs/fleet-quickstart.ru.md',
   'tests/distribution/inspect.py',
   'tests/distribution/test_inspect.py',
   'tests/teamupgrade/verify.py',

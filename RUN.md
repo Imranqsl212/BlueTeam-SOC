@@ -1,12 +1,18 @@
 # Blue SOC Lite
 
-Use a new private directory. In the owner review tree, open `public/` on Apple Silicon and run `./packages/darwin-arm64/bluesoc serve -port 0`. For a source checkout follow the README. In a standalone Lite archive with a `bin/` directory, use the following command from its extracted root.
+## Installed with the one-command installer
+
+Run `~/.blue-soc/start` from a terminal. Open the exact **127.0.0.1** address it prints. Use **Ctrl+C** there to stop. Reopen with the same command. The address can change while your database stays at `~/.blue-soc/data/evidence.db`. Keep the whole data directory private, including any paired receiver state. To protect your work, make a backup before an update. Never put restored data inside the replaceable `app` directory.
+
+## Unpacked a standalone archive
+
+From the extracted root, start a private home outside the program folder. Use that same home each time.
 
 ```sh
-bin/bluesoc serve -port 0
+./bin/bluesoc start -home "$HOME/.blue-soc-standalone" -port 0
 ```
 
-Open the printed **127.0.0.1** URL. Press Ctrl+C in the terminal to stop. Use a fixed port such as 8123 to reuse the browser's workspace selection. The database is in `.data/lite.db`. An interrupted session can be reopened with the same command.
+If you previously used `bin/bluesoc serve -port 0`, reopen from the same working directory with that command. Its default database is `.data/lite.db`. Switching to a new home opens a separate database. For a source checkout follow the README.
 
 The default mode trusts users and processes on this computer. Use a single private account and synthetic data for this evaluation build. Never expose the port through a proxy. The archive is unsigned. Compare the digest against a separately trusted copy before use.
 

@@ -46,6 +46,7 @@ test('the projection accounts for every tracked entry and retains notices', () =
     'ops/distribution/portable.py',
     'docs/portable.md',
     'docs/portable.ru.md',
+    'docs/fleet-quickstart.ru.md',
     'tests/distribution/inspect.py',
     'tests/distribution/test_inspect.py',
     'tests/teamupgrade/verify.py',

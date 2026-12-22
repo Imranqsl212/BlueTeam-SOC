@@ -15,42 +15,99 @@ const maturities = [
   'VERIFIED_LIVE',
 ]
 const evidenceKinds = new Set(['executable_check', 'implementation', 'platform_record', 'status_record'])
-const components = ['browser', 'lite', 'team', 'cli', 'rust_endpoint', 'package']
+const components = [
+  'demo',
+  'browser',
+  'lite',
+  'team',
+  'cli',
+  'receiver',
+  'agent',
+  'rust_endpoint',
+  'package',
+]
 const platforms = [
   ['macos', 'arm64'],
+  ['macos', 'x86_64'],
   ['linux', 'arm64'],
   ['linux', 'x86_64'],
   ['windows', 'x86_64'],
+  ['windows', 'arm64'],
   ['other', 'various'],
 ]
 
 const verifiedLocalTargets = new Set([
+  'demo|macos|arm64',
   'browser|macos|arm64',
   'lite|macos|arm64',
   'cli|macos|arm64',
   'team|macos|arm64',
 ])
-const partialTargets = new Set([
-  'browser|linux|arm64',
-  'lite|linux|arm64',
-  'lite|linux|x86_64',
-  'team|linux|arm64',
-  'cli|linux|arm64',
-  'rust_endpoint|linux|arm64',
-  'rust_endpoint|linux|x86_64',
-  'package|linux|arm64',
-  'package|linux|x86_64',
-  'package|macos|arm64',
+// A successful CI exercise can establish only its named operations. Reserve
+// VERIFIED_LOCAL for the independently repeated, full local exercises above.
+const partialChecks = new Map([
+  ['team|linux|arm64', ['.github/workflows/fleet-release.yml', 'tests/browser/team-fleet.mjs']],
+  [
+    'team|linux|x86_64',
+    [
+      '.github/workflows/verify.yml',
+      'tests/browser/team.mjs',
+      '.github/workflows/fleet-release.yml',
+      'tests/browser/team-fleet.mjs',
+    ],
+  ],
 ])
 const builtOnlyTargets = new Set([
   'browser|other|various',
   'rust_endpoint|macos|arm64',
-  'lite|windows|x86_64',
-  'package|windows|x86_64',
-  'cli|windows|x86_64',
-  'cli|linux|x86_64',
+  'rust_endpoint|macos|x86_64',
+  'agent|macos|arm64',
+  'agent|macos|x86_64',
 ])
+
+for (const [os, arch] of platforms) {
+  if (os === 'other') continue
+  const target = os + '|' + arch
+  const windows = os === 'windows'
+  const sourceOnly = target === 'windows|arm64'
+  const desktop = sourceOnly ? '.github/workflows/agents.yml' : 'tests/browser/release.mjs'
+  const installer = windows ? 'tests/windows/lite.ps1' : 'tests/community/lite-native.mjs'
+  const cli = sourceOnly ? ['tests/agentlab/desktop.mjs'] : [installer]
+  if (target === 'linux|x86_64')
+    cli.push('tests/analytics/regression_test.go', '.github/workflows/verify.yml')
+  if (target !== 'macos|arm64') {
+    partialChecks.set('demo|' + target, [desktop, 'tests/browser/static-demo.mjs'])
+    partialChecks.set('browser|' + target, [desktop, 'tests/browser/first-run.mjs'])
+    partialChecks.set(
+      'lite|' + target,
+      sourceOnly ? [desktop, 'tests/agentlab/desktop.mjs'] : [installer, desktop],
+    )
+    partialChecks.set('cli|' + target, cli)
+  }
+  partialChecks.set('receiver|' + target, ['tests/browser/first-run.mjs', 'tests/agentlab/desktop.mjs'])
+  const setup = ['.github/workflows/agents.yml', 'ops/agent/platform.mjs']
+  if (target === 'windows|x86_64') setup.push(installer)
+  partialChecks.set('package|' + target, setup)
+  if (windows)
+    partialChecks.set('agent|' + target, [
+      'tests/agentlab/installed_windows_test.go',
+      '.github/workflows/agents.yml',
+    ])
+  if (os === 'linux') {
+    partialChecks
+      .get('receiver|' + target)
+      .push('.github/workflows/fleet-release.yml', 'tests/browser/team-fleet.mjs')
+    for (const component of ['agent', 'rust_endpoint']) {
+      partialChecks.set(component + '|' + target, [
+        '.github/workflows/fleet-release.yml',
+        'tests/browser/team-fleet.mjs',
+        'ops/agent/verify_linux.py',
+      ])
+    }
+  }
+}
 const verifiedEvidence = new Map([
+  ['demo|macos|arm64', [{ kind: 'executable_check', path: 'tests/browser/static-demo.mjs' }]],
   ['browser|macos|arm64', [{ kind: 'executable_check', path: 'tests/browser/journey.mjs' }]],
   [
     'lite|macos|arm64',
@@ -77,24 +134,19 @@ const verifiedEvidence = new Map([
 ])
 
 const markdownHeader =
-  '| Component | macOS ARM64 | Linux ARM64 | Linux x86-64 | Windows x86-64 | Other |'
-const markdownSeparator = '| --- | --- | --- | --- | --- | --- |'
+  '| Component | macOS ARM64 | macOS Intel | Linux ARM64 | Linux x86-64 | Windows x86-64 | Windows ARM64 | Other |'
+const markdownSeparator = '| --- | --- | --- | --- | --- | --- | --- | --- |'
 const markdownComponents = new Map([
+  ['Web demo', 'demo'],
   ['Web browser', 'browser'],
   ['Lite server', 'lite'],
   ['Team server', 'team'],
   ['Blue SOC CLI', 'cli'],
+  ['Fleet receiver', 'receiver'],
+  ['Endpoint agent', 'agent'],
   ['Rust endpoint', 'rust_endpoint'],
   ['Native package', 'package'],
 ])
-const markdownPlatforms = [
-  ['macos', 'arm64'],
-  ['linux', 'arm64'],
-  ['linux', 'x86_64'],
-  ['windows', 'x86_64'],
-  ['other', 'various'],
-]
-
 class ValidationError extends Error {}
 
 function fail(message) {
@@ -153,7 +205,7 @@ function allowedClaims(key) {
   if (verifiedLocalTargets.has(key)) {
     return new Set(['PLANNED', 'PARTIAL', 'FIXTURE_ONLY', 'BUILT_ONLY', 'VERIFIED_LOCAL'])
   }
-  if (partialTargets.has(key)) {
+  if (partialChecks.has(key)) {
     return new Set(['PLANNED', 'PARTIAL', 'FIXTURE_ONLY', 'BUILT_ONLY'])
   }
   if (builtOnlyTargets.has(key)) return new Set(['PLANNED', 'BUILT_ONLY'])
@@ -290,6 +342,21 @@ export function validateMatrix(matrix, options = {}) {
         fail(`${label} PARTIAL requires setup evidence and the dated platform record`)
       }
     }
+    if (record.maturity === 'PARTIAL') {
+      const checks = partialChecks.get(key)
+      if (
+        checks?.length &&
+        (!evidence.has('platform_record|docs/PLATFORMS.md') ||
+          !evidence.has('status_record|docs/STATUS.md'))
+      ) {
+        fail(label + ' PARTIAL requires the dated RC2 scope and status')
+      }
+      for (const check of checks ?? []) {
+        if (!evidence.has('executable_check|' + check)) {
+          fail(label + ' PARTIAL requires executable evidence ' + check)
+        }
+      }
+    }
     if (record.maturity === 'VERIFIED_LOCAL') {
       if (!record.evidence.some((item) => item.kind === 'status_record')) {
         fail(`${label} VERIFIED_LOCAL requires a dated status record`)
@@ -342,7 +409,8 @@ export function validateMarkdownCoverage(markdown, matrixTargets) {
   const seen = new Set()
   for (let offset = 0; offset < markdownComponents.size; offset += 1) {
     const cells = parseMarkdownRow(lines[header + 2 + offset] ?? '')
-    if (cells.length !== 6) fail('supported-platforms component matrix must have six columns')
+    if (cells.length !== platforms.length + 1)
+      fail('supported-platforms component matrix has the wrong number of columns')
     const component = markdownComponents.get(cells[0])
     if (!component) fail(`supported-platforms has an unrecognized component row ${cells[0]}`)
     if (seen.has(component)) fail(`supported-platforms repeats component row ${cells[0]}`)
@@ -351,7 +419,7 @@ export function validateMarkdownCoverage(markdown, matrixTargets) {
       if (cells[column].length === 0) {
         fail(`supported-platforms has an empty advertised cell for ${cells[0]}`)
       }
-      const [os, architecture] = markdownPlatforms[column - 1]
+      const [os, architecture] = platforms[column - 1]
       const key = `${component}|${os}|${architecture}`
       if (!matrixTargets.has(key)) {
         fail(`support matrix has no JSON row for advertised combination ${key}`)
@@ -368,7 +436,7 @@ export function validateMarkdownCoverage(markdown, matrixTargets) {
   if (following.startsWith('|')) {
     fail('supported-platforms has an extra component matrix row')
   }
-  return seen.size * markdownPlatforms.length
+  return seen.size * platforms.length
 }
 
 function loadJSON(file) {
@@ -457,7 +525,7 @@ function runSelfTest(matrix, markdown) {
     /exceeds the allowlisted evidence/u,
   )
   negative(
-    'translated Linux Lite must not imply native verification',
+    'hosted or translated Linux Lite must not imply full local verification',
     (candidate) => {
       findRecord(candidate, 'lite', 'linux', 'x86_64').maturity = 'VERIFIED_LOCAL'
     },
@@ -475,9 +543,11 @@ function runSelfTest(matrix, markdown) {
   negative(
     'observer build cannot claim a Linux x64 CLI run',
     (candidate) => {
-      findRecord(candidate, 'cli', 'linux', 'x86_64').maturity = 'PARTIAL'
+      const cli = findRecord(candidate, 'cli', 'linux', 'x86_64')
+      cli.maturity = 'PARTIAL'
+      cli.evidence = cli.evidence.filter((item) => item.path !== 'tests/analytics/regression_test.go')
     },
-    /exceeds the allowlisted evidence/u,
+    /PARTIAL requires executable evidence tests\/analytics/u,
   )
   negative(
     'missing target',
@@ -543,6 +613,41 @@ function runSelfTest(matrix, markdown) {
       team.evidence = team.evidence.filter((entry) => entry.path !== 'tests/browser/team-fleet.mjs')
     },
     /requires executable_check evidence tests\/browser\/team-fleet/u,
+  )
+  for (const [component, os, arch, required] of [
+    ['lite', 'windows', 'x86_64', 'tests/windows/lite.ps1'],
+    ['package', 'windows', 'x86_64', 'tests/windows/lite.ps1'],
+    ['agent', 'windows', 'arm64', 'tests/agentlab/installed_windows_test.go'],
+    ['receiver', 'macos', 'x86_64', 'tests/agentlab/desktop.mjs'],
+    ['demo', 'linux', 'arm64', 'tests/browser/static-demo.mjs'],
+    ['browser', 'windows', 'x86_64', 'tests/browser/first-run.mjs'],
+    ['team', 'linux', 'x86_64', 'tests/browser/team.mjs'],
+    ['team', 'linux', 'arm64', '.github/workflows/fleet-release.yml'],
+    ['receiver', 'linux', 'x86_64', 'tests/browser/team-fleet.mjs'],
+    ['rust_endpoint', 'linux', 'arm64', '.github/workflows/fleet-release.yml'],
+  ]) {
+    negative(
+      component + ' needs ' + required + ' on ' + os + ' ' + arch,
+      (candidate) => {
+        const row = findRecord(candidate, component, os, arch)
+        row.evidence = row.evidence.filter((item) => item.path !== required)
+      },
+      /PARTIAL requires executable evidence/u,
+    )
+  }
+  negative(
+    'setup alone cannot verify a sampled Mac endpoint',
+    (candidate) => {
+      findRecord(candidate, 'agent', 'macos', 'x86_64').maturity = 'PARTIAL'
+    },
+    /exceeds the allowlisted evidence/u,
+  )
+  negative(
+    'a Windows agent run cannot certify the Rust collector',
+    (candidate) => {
+      findRecord(candidate, 'rust_endpoint', 'windows', 'arm64').maturity = 'PARTIAL'
+    },
+    /exceeds the allowlisted evidence/u,
   )
   const valid = validate(matrix)
   expectFailure(

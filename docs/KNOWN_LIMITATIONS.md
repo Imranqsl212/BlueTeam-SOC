@@ -7,7 +7,7 @@ This document describes the current source tree. Consult the [dated verification
 - The current tree is a development preview. Required release gates are unresolved until they are rerun against an exact candidate archive.
 - The [Lite preview](lite-preview.md) has a detached signature over the checksum list. The executables lack publisher code signing and Apple notarization. Verify the one-time public key against a trusted repository copy.
 - The [native checks](PLATFORMS.md) include hosted runs. The build workflows have read-only repository access. They do not publish a release.
-- The paired Team Fleet exercise uses two network-isolated Linux guests, two server processes, a temporary PostgreSQL instance and two analyst browser sessions on one host. ARM64 and translated x86-64 exercised delivery and recovery. Two physical endpoints, wide-area delivery and the complete two-device exercise on native Linux x64 remain separate checks.
+- The paired Team Fleet exercise uses two network-isolated Linux guests, two server processes, a temporary PostgreSQL instance and two analyst browser sessions on one host. The published server ran on native x64 and ARM64 Ubuntu with two isolated Debian guests per host. Both agents came from the matching source archive. Two physical endpoints and wide-area delivery remain untested.
 
 ## Endpoint and fleet
 

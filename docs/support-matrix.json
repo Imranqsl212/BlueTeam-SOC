@@ -1,19 +1,27 @@
 {
   "schema_version": 1,
-  "as_of": "2026-12-19",
+  "as_of": "2026-12-22",
   "maturities": ["PLANNED", "PARTIAL", "FIXTURE_ONLY", "BUILT_ONLY", "VERIFIED_LOCAL", "VERIFIED_LIVE"],
   "records": [
     {
-      "component": "browser",
+      "component": "demo",
       "os": "macos",
       "architecture": "arm64",
-      "target": "Chromium browser client on macOS ARM64",
+      "target": "Web demo on macOS ARM64",
       "maturity": "VERIFIED_LOCAL",
-      "checked_on": "2026-12-19",
+      "checked_on": "2026-12-22",
       "evidence": [
         {
           "kind": "executable_check",
-          "path": "tests/browser/journey.mjs"
+          "path": "tests/browser/static-demo.mjs"
+        },
+        {
+          "kind": "executable_check",
+          "path": "tests/browser/release.mjs"
+        },
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
         },
         {
           "kind": "status_record",
@@ -21,57 +29,350 @@
         }
       ],
       "limitations": [
-        "Verified with local Chromium against loopback services and synthetic data only.",
-        "No Safari, Firefox or native mobile session was measured."
+        "Static synthetic HTML offline and on loopback. The hosted demo was also checked over HTTPS. Chromium, Firefox and WebKit with temporary profiles. Narrow windows and scaled layouts do not certify phones or Safari."
+      ]
+    },
+    {
+      "component": "demo",
+      "os": "macos",
+      "architecture": "x86_64",
+      "target": "Web demo on macOS Intel",
+      "maturity": "PARTIAL",
+      "checked_on": "2026-12-22",
+      "evidence": [
+        {
+          "kind": "executable_check",
+          "path": "tests/browser/static-demo.mjs"
+        },
+        {
+          "kind": "executable_check",
+          "path": "tests/browser/release.mjs"
+        },
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        },
+        {
+          "kind": "status_record",
+          "path": "docs/STATUS.md"
+        }
+      ],
+      "limitations": [
+        "Static synthetic HTML offline and on loopback. Chromium, Firefox and WebKit with temporary profiles. Narrow windows and scaled layouts do not certify phones or Safari."
+      ]
+    },
+    {
+      "component": "demo",
+      "os": "linux",
+      "architecture": "arm64",
+      "target": "Web demo on Linux ARM64",
+      "maturity": "PARTIAL",
+      "checked_on": "2026-12-22",
+      "evidence": [
+        {
+          "kind": "executable_check",
+          "path": "tests/browser/static-demo.mjs"
+        },
+        {
+          "kind": "executable_check",
+          "path": "tests/browser/release.mjs"
+        },
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        },
+        {
+          "kind": "status_record",
+          "path": "docs/STATUS.md"
+        }
+      ],
+      "limitations": [
+        "Static synthetic HTML offline and on loopback. Chromium, Firefox and WebKit with temporary profiles. Narrow windows and scaled layouts do not certify phones or Safari."
+      ]
+    },
+    {
+      "component": "demo",
+      "os": "linux",
+      "architecture": "x86_64",
+      "target": "Web demo on Linux x86-64",
+      "maturity": "PARTIAL",
+      "checked_on": "2026-12-22",
+      "evidence": [
+        {
+          "kind": "executable_check",
+          "path": "tests/browser/static-demo.mjs"
+        },
+        {
+          "kind": "executable_check",
+          "path": "tests/browser/release.mjs"
+        },
+        {
+          "kind": "executable_check",
+          "path": ".github/workflows/lite-browser.yml"
+        },
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        },
+        {
+          "kind": "status_record",
+          "path": "docs/STATUS.md"
+        }
+      ],
+      "limitations": [
+        "Public HTTPS content matched the checked HTML for the same 12 exercises. Static synthetic HTML offline and on loopback. Chromium, Firefox and WebKit with temporary profiles. Narrow windows and scaled layouts do not certify phones or Safari."
+      ]
+    },
+    {
+      "component": "demo",
+      "os": "windows",
+      "architecture": "x86_64",
+      "target": "Web demo on Windows x86-64",
+      "maturity": "PARTIAL",
+      "checked_on": "2026-12-22",
+      "evidence": [
+        {
+          "kind": "executable_check",
+          "path": "tests/browser/static-demo.mjs"
+        },
+        {
+          "kind": "executable_check",
+          "path": "tests/browser/release.mjs"
+        },
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        },
+        {
+          "kind": "status_record",
+          "path": "docs/STATUS.md"
+        }
+      ],
+      "limitations": [
+        "Static synthetic HTML offline and on loopback. Chromium, Firefox and WebKit with temporary profiles. Narrow windows and scaled layouts do not certify phones or Safari."
+      ]
+    },
+    {
+      "component": "demo",
+      "os": "windows",
+      "architecture": "arm64",
+      "target": "Web demo on Windows ARM64",
+      "maturity": "PARTIAL",
+      "checked_on": "2026-12-22",
+      "evidence": [
+        {
+          "kind": "executable_check",
+          "path": "tests/browser/static-demo.mjs"
+        },
+        {
+          "kind": "executable_check",
+          "path": ".github/workflows/agents.yml"
+        },
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        },
+        {
+          "kind": "status_record",
+          "path": "docs/STATUS.md"
+        }
+      ],
+      "limitations": [
+        "Static synthetic HTML offline and on loopback. One Chromium browser on a Windows ARM64 runner. Lite was built from source. No ARM64 Lite download."
+      ]
+    },
+    {
+      "component": "demo",
+      "os": "other",
+      "architecture": "various",
+      "target": "Web demo on Other",
+      "maturity": "PLANNED",
+      "checked_on": "2026-12-22",
+      "evidence": [
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        }
+      ],
+      "limitations": ["No additional OS or hardware target is covered by these checks."]
+    },
+    {
+      "component": "browser",
+      "os": "macos",
+      "architecture": "arm64",
+      "target": "Web browser on macOS ARM64",
+      "maturity": "VERIFIED_LOCAL",
+      "checked_on": "2026-12-22",
+      "evidence": [
+        {
+          "kind": "executable_check",
+          "path": "tests/browser/first-run.mjs"
+        },
+        {
+          "kind": "executable_check",
+          "path": "tests/browser/release.mjs"
+        },
+        {
+          "kind": "executable_check",
+          "path": "tests/browser/journey.mjs"
+        },
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        },
+        {
+          "kind": "status_record",
+          "path": "docs/STATUS.md"
+        }
+      ],
+      "limitations": [
+        "Lite investigation and Fleet setup screens. Chromium, Firefox and WebKit with temporary profiles. Narrow windows and scaled layouts do not certify phones or Safari."
+      ]
+    },
+    {
+      "component": "browser",
+      "os": "macos",
+      "architecture": "x86_64",
+      "target": "Web browser on macOS Intel",
+      "maturity": "PARTIAL",
+      "checked_on": "2026-12-22",
+      "evidence": [
+        {
+          "kind": "executable_check",
+          "path": "tests/browser/first-run.mjs"
+        },
+        {
+          "kind": "executable_check",
+          "path": "tests/browser/release.mjs"
+        },
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        },
+        {
+          "kind": "status_record",
+          "path": "docs/STATUS.md"
+        }
+      ],
+      "limitations": [
+        "Lite investigation and Fleet setup screens. Chromium, Firefox and WebKit with temporary profiles. Narrow windows and scaled layouts do not certify phones or Safari."
       ]
     },
     {
       "component": "browser",
       "os": "linux",
       "architecture": "arm64",
-      "target": "Chromium browser client on Linux ARM64",
+      "target": "Web browser on Linux ARM64",
       "maturity": "PARTIAL",
-      "checked_on": "2026-12-18",
+      "checked_on": "2026-12-22",
       "evidence": [
         {
+          "kind": "executable_check",
+          "path": "tests/browser/first-run.mjs"
+        },
+        {
+          "kind": "executable_check",
+          "path": "tests/browser/release.mjs"
+        },
+        {
           "kind": "platform_record",
-          "path": "docs/linux.md"
+          "path": "docs/PLATFORMS.md"
+        },
+        {
+          "kind": "status_record",
+          "path": "docs/STATUS.md"
         }
       ],
       "limitations": [
-        "The recorded Chromium run predates the current candidate changes and is not current verification.",
-        "A native candidate rerun remains required."
+        "Lite investigation and Fleet setup screens. Chromium, Firefox and WebKit with temporary profiles. Narrow windows and scaled layouts do not certify phones or Safari."
       ]
     },
     {
       "component": "browser",
       "os": "linux",
       "architecture": "x86_64",
-      "target": "Browser client on Linux x86-64",
-      "maturity": "PLANNED",
-      "checked_on": "2026-12-18",
+      "target": "Web browser on Linux x86-64",
+      "maturity": "PARTIAL",
+      "checked_on": "2026-12-22",
       "evidence": [
         {
+          "kind": "executable_check",
+          "path": "tests/browser/first-run.mjs"
+        },
+        {
+          "kind": "executable_check",
+          "path": "tests/browser/release.mjs"
+        },
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        },
+        {
           "kind": "status_record",
-          "path": "docs/supported-platforms.md"
+          "path": "docs/STATUS.md"
         }
       ],
-      "limitations": ["No browser journey has been run on Linux x86-64 for this source tree."]
+      "limitations": [
+        "Lite investigation and Fleet setup screens. Chromium, Firefox and WebKit with temporary profiles. Narrow windows and scaled layouts do not certify phones or Safari."
+      ]
     },
     {
       "component": "browser",
       "os": "windows",
       "architecture": "x86_64",
-      "target": "Browser client on Windows x86-64",
-      "maturity": "PLANNED",
-      "checked_on": "2026-12-18",
+      "target": "Web browser on Windows x86-64",
+      "maturity": "PARTIAL",
+      "checked_on": "2026-12-22",
       "evidence": [
         {
+          "kind": "executable_check",
+          "path": "tests/browser/first-run.mjs"
+        },
+        {
+          "kind": "executable_check",
+          "path": "tests/browser/release.mjs"
+        },
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        },
+        {
           "kind": "status_record",
-          "path": "docs/supported-platforms.md"
+          "path": "docs/STATUS.md"
         }
       ],
-      "limitations": ["No browser journey has been run on Windows x86-64."]
+      "limitations": [
+        "Lite investigation and Fleet setup screens. Chromium, Firefox and WebKit with temporary profiles. Narrow windows and scaled layouts do not certify phones or Safari."
+      ]
+    },
+    {
+      "component": "browser",
+      "os": "windows",
+      "architecture": "arm64",
+      "target": "Web browser on Windows ARM64",
+      "maturity": "PARTIAL",
+      "checked_on": "2026-12-22",
+      "evidence": [
+        {
+          "kind": "executable_check",
+          "path": "tests/browser/first-run.mjs"
+        },
+        {
+          "kind": "executable_check",
+          "path": ".github/workflows/agents.yml"
+        },
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        },
+        {
+          "kind": "status_record",
+          "path": "docs/STATUS.md"
+        }
+      ],
+      "limitations": [
+        "Lite investigation and Fleet setup screens. One Chromium browser on a Windows ARM64 runner. Lite was built from source. No ARM64 Lite download."
+      ]
     },
     {
       "component": "browser",
@@ -97,15 +398,27 @@
       "architecture": "arm64",
       "target": "Lite server on macOS ARM64",
       "maturity": "VERIFIED_LOCAL",
-      "checked_on": "2026-12-19",
+      "checked_on": "2026-12-22",
       "evidence": [
+        {
+          "kind": "executable_check",
+          "path": "tests/community/lite-native.mjs"
+        },
+        {
+          "kind": "executable_check",
+          "path": "tests/browser/release.mjs"
+        },
+        {
+          "kind": "executable_check",
+          "path": "tests/browser/journey.mjs"
+        },
         {
           "kind": "executable_check",
           "path": "integration_test.go"
         },
         {
-          "kind": "executable_check",
-          "path": "tests/browser/journey.mjs"
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
         },
         {
           "kind": "status_record",
@@ -113,8 +426,36 @@
         }
       ],
       "limitations": [
-        "Verification used loopback services, temporary storage, and synthetic data on the active development Mac.",
-        "This does not establish support for a signed installer or an always-on remote deployment."
+        "Signed checksum list only. The application has no Developer ID signature or Apple notarization."
+      ]
+    },
+    {
+      "component": "lite",
+      "os": "macos",
+      "architecture": "x86_64",
+      "target": "Lite server on macOS Intel",
+      "maturity": "PARTIAL",
+      "checked_on": "2026-12-22",
+      "evidence": [
+        {
+          "kind": "executable_check",
+          "path": "tests/community/lite-native.mjs"
+        },
+        {
+          "kind": "executable_check",
+          "path": "tests/browser/release.mjs"
+        },
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        },
+        {
+          "kind": "status_record",
+          "path": "docs/STATUS.md"
+        }
+      ],
+      "limitations": [
+        "Fresh installation, launch and restore on a hosted Intel Mac. No earlier Intel kit for an RC1 upgrade."
       ]
     },
     {
@@ -123,8 +464,16 @@
       "architecture": "arm64",
       "target": "Lite server on Linux ARM64",
       "maturity": "PARTIAL",
-      "checked_on": "2026-12-19",
+      "checked_on": "2026-12-22",
       "evidence": [
+        {
+          "kind": "executable_check",
+          "path": "tests/community/lite-native.mjs"
+        },
+        {
+          "kind": "executable_check",
+          "path": "tests/browser/release.mjs"
+        },
         {
           "kind": "platform_record",
           "path": "docs/PLATFORMS.md"
@@ -135,8 +484,7 @@
         }
       ],
       "limitations": [
-        "HTTP, import, SSE and restart checked in a network-isolated container on Debian 12 ARM64.",
-        "No native x86-64 host, system service or browser in the guest."
+        "Hosted Ubuntu and private Debian and Fedora guests. Requires glibc 2.28 or later."
       ]
     },
     {
@@ -145,8 +493,16 @@
       "architecture": "x86_64",
       "target": "Lite server on Linux x86-64",
       "maturity": "PARTIAL",
-      "checked_on": "2026-12-19",
+      "checked_on": "2026-12-22",
       "evidence": [
+        {
+          "kind": "executable_check",
+          "path": "tests/community/lite-native.mjs"
+        },
+        {
+          "kind": "executable_check",
+          "path": "tests/browser/release.mjs"
+        },
         {
           "kind": "platform_record",
           "path": "docs/PLATFORMS.md"
@@ -157,8 +513,7 @@
         }
       ],
       "limitations": [
-        "HTTP, import, SSE and restart checked in a network-isolated container on Debian 12 ARM64 under x86-64 translation.",
-        "No native x86-64 host, system service or browser in the guest."
+        "Hosted Ubuntu x64 installation. The RC1 upgrade and rollback exercise ran under translation."
       ]
     },
     {
@@ -166,20 +521,57 @@
       "os": "windows",
       "architecture": "x86_64",
       "target": "Lite server on Windows x86-64",
-      "maturity": "BUILT_ONLY",
-      "checked_on": "2026-12-19",
+      "maturity": "PARTIAL",
+      "checked_on": "2026-12-22",
       "evidence": [
+        {
+          "kind": "executable_check",
+          "path": "tests/windows/lite.ps1"
+        },
+        {
+          "kind": "executable_check",
+          "path": "tests/browser/release.mjs"
+        },
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        },
         {
           "kind": "status_record",
           "path": "docs/STATUS.md"
-        },
-        {
-          "kind": "implementation",
-          "path": "lock_windows.go"
         }
       ],
       "limitations": [
-        "Cross-built Windows x86-64 PE with CGO and SQLite. Native Lite startup and database reopening await a Windows runner."
+        "Windows Server 2025 x64 with a fresh local profile, PowerShell 5.1 and 7. No Authenticode signature."
+      ]
+    },
+    {
+      "component": "lite",
+      "os": "windows",
+      "architecture": "arm64",
+      "target": "Lite server on Windows ARM64",
+      "maturity": "PARTIAL",
+      "checked_on": "2026-12-22",
+      "evidence": [
+        {
+          "kind": "executable_check",
+          "path": "tests/agentlab/desktop.mjs"
+        },
+        {
+          "kind": "executable_check",
+          "path": ".github/workflows/agents.yml"
+        },
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        },
+        {
+          "kind": "status_record",
+          "path": "docs/STATUS.md"
+        }
+      ],
+      "limitations": [
+        "Native CGO source build on the Windows 11 ARM64 runner only. No ARM64 archive or PowerShell installer."
       ]
     },
     {
@@ -203,7 +595,7 @@
       "architecture": "arm64",
       "target": "Team server on macOS ARM64",
       "maturity": "VERIFIED_LOCAL",
-      "checked_on": "2026-12-19",
+      "checked_on": "2026-12-22",
       "evidence": [
         {
           "kind": "executable_check",
@@ -225,20 +617,48 @@
     },
     {
       "component": "team",
+      "os": "macos",
+      "architecture": "x86_64",
+      "target": "Team server on macOS Intel",
+      "maturity": "PLANNED",
+      "checked_on": "2026-12-22",
+      "evidence": [
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        }
+      ],
+      "limitations": [
+        "Lite startup and receiver tests do not establish operation of the PostgreSQL Team profile."
+      ]
+    },
+    {
+      "component": "team",
       "os": "linux",
       "architecture": "arm64",
       "target": "Team server on Linux ARM64",
       "maturity": "PARTIAL",
-      "checked_on": "2026-12-18",
+      "checked_on": "2026-12-22",
       "evidence": [
         {
+          "kind": "executable_check",
+          "path": ".github/workflows/fleet-release.yml"
+        },
+        {
+          "kind": "executable_check",
+          "path": "tests/browser/team-fleet.mjs"
+        },
+        {
           "kind": "platform_record",
-          "path": "docs/linux.md"
+          "path": "docs/PLATFORMS.md"
+        },
+        {
+          "kind": "status_record",
+          "path": "docs/STATUS.md"
         }
       ],
       "limitations": [
-        "The disposable Ubuntu and PostgreSQL evidence predates the current candidate changes.",
-        "A fresh native candidate run and authenticated TLS network-profile test remain required."
+        "Published server on hosted Ubuntu with PostgreSQL 16, two private Linux clients and Chromium. Timed load ran on macOS."
       ]
     },
     {
@@ -246,16 +666,36 @@
       "os": "linux",
       "architecture": "x86_64",
       "target": "Team server on Linux x86-64",
-      "maturity": "PLANNED",
-      "checked_on": "2026-12-18",
+      "maturity": "PARTIAL",
+      "checked_on": "2026-12-22",
       "evidence": [
         {
+          "kind": "executable_check",
+          "path": ".github/workflows/fleet-release.yml"
+        },
+        {
+          "kind": "executable_check",
+          "path": "tests/browser/team-fleet.mjs"
+        },
+        {
+          "kind": "executable_check",
+          "path": ".github/workflows/verify.yml"
+        },
+        {
+          "kind": "executable_check",
+          "path": "tests/browser/team.mjs"
+        },
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        },
+        {
           "kind": "status_record",
-          "path": "docs/supported-platforms.md"
+          "path": "docs/STATUS.md"
         }
       ],
       "limitations": [
-        "No Linux x86-64 Team deployment, PostgreSQL recovery, or role-isolation run has been completed."
+        "Published server on hosted Ubuntu with PostgreSQL 16, two private Linux clients and Chromium. Timed load ran on macOS."
       ]
     },
     {
@@ -264,15 +704,32 @@
       "architecture": "x86_64",
       "target": "Team server on Windows x86-64",
       "maturity": "PLANNED",
-      "checked_on": "2026-12-18",
+      "checked_on": "2026-12-22",
       "evidence": [
         {
-          "kind": "status_record",
-          "path": "docs/supported-platforms.md"
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
         }
       ],
       "limitations": [
-        "A native Windows Team server is unsupported and has no deployment or recovery evidence."
+        "Lite startup and receiver tests do not establish operation of the PostgreSQL Team profile."
+      ]
+    },
+    {
+      "component": "team",
+      "os": "windows",
+      "architecture": "arm64",
+      "target": "Team server on Windows ARM64",
+      "maturity": "PLANNED",
+      "checked_on": "2026-12-22",
+      "evidence": [
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        }
+      ],
+      "limitations": [
+        "Lite startup and receiver tests do not establish operation of the PostgreSQL Team profile."
       ]
     },
     {
@@ -298,7 +755,7 @@
       "architecture": "arm64",
       "target": "Blue SOC CLI on macOS ARM64",
       "maturity": "VERIFIED_LOCAL",
-      "checked_on": "2026-12-19",
+      "checked_on": "2026-12-22",
       "evidence": [
         {
           "kind": "executable_check",
@@ -320,12 +777,16 @@
     },
     {
       "component": "cli",
-      "os": "linux",
-      "architecture": "arm64",
-      "target": "Blue SOC CLI on Linux ARM64",
+      "os": "macos",
+      "architecture": "x86_64",
+      "target": "Blue SOC CLI on macOS Intel",
       "maturity": "PARTIAL",
-      "checked_on": "2026-12-19",
+      "checked_on": "2026-12-22",
       "evidence": [
+        {
+          "kind": "executable_check",
+          "path": "tests/community/lite-native.mjs"
+        },
         {
           "kind": "platform_record",
           "path": "docs/PLATFORMS.md"
@@ -335,18 +796,51 @@
           "path": "docs/STATUS.md"
         }
       ],
-      "limitations": [
-        "The server start command ran in the guest. The separate soc-observe program was built only. No upgraded CLI package was executed."
-      ]
+      "limitations": ["Lite start, backup and recovery only. No soc-observe runtime credit."]
+    },
+    {
+      "component": "cli",
+      "os": "linux",
+      "architecture": "arm64",
+      "target": "Blue SOC CLI on Linux ARM64",
+      "maturity": "PARTIAL",
+      "checked_on": "2026-12-22",
+      "evidence": [
+        {
+          "kind": "executable_check",
+          "path": "tests/community/lite-native.mjs"
+        },
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        },
+        {
+          "kind": "status_record",
+          "path": "docs/STATUS.md"
+        }
+      ],
+      "limitations": ["Lite start, backup and recovery only. No soc-observe runtime credit."]
     },
     {
       "component": "cli",
       "os": "linux",
       "architecture": "x86_64",
       "target": "Blue SOC CLI on Linux x86-64",
-      "maturity": "BUILT_ONLY",
-      "checked_on": "2026-12-19",
+      "maturity": "PARTIAL",
+      "checked_on": "2026-12-22",
       "evidence": [
+        {
+          "kind": "executable_check",
+          "path": "tests/community/lite-native.mjs"
+        },
+        {
+          "kind": "executable_check",
+          "path": "tests/analytics/regression_test.go"
+        },
+        {
+          "kind": "executable_check",
+          "path": ".github/workflows/verify.yml"
+        },
         {
           "kind": "platform_record",
           "path": "docs/PLATFORMS.md"
@@ -357,7 +851,7 @@
         }
       ],
       "limitations": [
-        "The server start command ran in the guest. The separate soc-observe program was built only. No upgraded CLI package was executed."
+        "Hosted start, backup, restore and synthetic analytics CLI. The separate soc-observe binary was packaged only."
       ]
     },
     {
@@ -365,21 +859,46 @@
       "os": "windows",
       "architecture": "x86_64",
       "target": "Blue SOC CLI on Windows x86-64",
-      "maturity": "BUILT_ONLY",
-      "checked_on": "2026-12-19",
+      "maturity": "PARTIAL",
+      "checked_on": "2026-12-22",
       "evidence": [
+        {
+          "kind": "executable_check",
+          "path": "tests/windows/lite.ps1"
+        },
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        },
         {
           "kind": "status_record",
           "path": "docs/STATUS.md"
-        },
-        {
-          "kind": "implementation",
-          "path": "cmd/soc-observe/queue_windows.go"
         }
       ],
-      "limitations": [
-        "Windows CLI cross-build only. Native path, restore and connector behavior await a Windows runner."
-      ]
+      "limitations": ["Lite start, backup and recovery only. No soc-observe runtime credit."]
+    },
+    {
+      "component": "cli",
+      "os": "windows",
+      "architecture": "arm64",
+      "target": "Blue SOC CLI on Windows ARM64",
+      "maturity": "PARTIAL",
+      "checked_on": "2026-12-22",
+      "evidence": [
+        {
+          "kind": "executable_check",
+          "path": "tests/agentlab/desktop.mjs"
+        },
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        },
+        {
+          "kind": "status_record",
+          "path": "docs/STATUS.md"
+        }
+      ],
+      "limitations": ["Source-built Lite launch only. No full CLI certification."]
     },
     {
       "component": "cli",
@@ -397,93 +916,564 @@
       "limitations": ["No CLI support claim exists for other platforms."]
     },
     {
-      "component": "rust_endpoint",
+      "component": "receiver",
       "os": "macos",
       "architecture": "arm64",
-      "target": "Rust endpoint collector on macOS ARM64",
-      "maturity": "BUILT_ONLY",
-      "checked_on": "2026-12-19",
+      "target": "Fleet receiver on macOS ARM64",
+      "maturity": "PARTIAL",
+      "checked_on": "2026-12-22",
       "evidence": [
         {
-          "kind": "implementation",
-          "path": "endpoint/src/lib.rs"
+          "kind": "executable_check",
+          "path": "tests/browser/first-run.mjs"
         },
         {
           "kind": "executable_check",
-          "path": "ops/agent/test_archive.py"
+          "path": "tests/agentlab/desktop.mjs"
         },
+        {
+          "kind": "executable_check",
+          "path": "tests/browser/team-fleet.mjs"
+        },
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        },
+        {
+          "kind": "status_record",
+          "path": "docs/STATUS.md"
+        }
+      ],
+      "limitations": [
+        "Paired Linux clients used mutual TLS through a private relay to disposable receivers. No physical network."
+      ]
+    },
+    {
+      "component": "receiver",
+      "os": "macos",
+      "architecture": "x86_64",
+      "target": "Fleet receiver on macOS Intel",
+      "maturity": "PARTIAL",
+      "checked_on": "2026-12-22",
+      "evidence": [
+        {
+          "kind": "executable_check",
+          "path": "tests/browser/first-run.mjs"
+        },
+        {
+          "kind": "executable_check",
+          "path": "tests/agentlab/desktop.mjs"
+        },
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        },
+        {
+          "kind": "status_record",
+          "path": "docs/STATUS.md"
+        }
+      ],
+      "limitations": [
+        "Loopback TLS listener, workspace selection, grant and identity restart only. No physical device or remote network."
+      ]
+    },
+    {
+      "component": "receiver",
+      "os": "linux",
+      "architecture": "arm64",
+      "target": "Fleet receiver on Linux ARM64",
+      "maturity": "PARTIAL",
+      "checked_on": "2026-12-22",
+      "evidence": [
+        {
+          "kind": "executable_check",
+          "path": "tests/browser/first-run.mjs"
+        },
+        {
+          "kind": "executable_check",
+          "path": "tests/agentlab/desktop.mjs"
+        },
+        {
+          "kind": "executable_check",
+          "path": "tests/browser/team-fleet.mjs"
+        },
+        {
+          "kind": "executable_check",
+          "path": ".github/workflows/fleet-release.yml"
+        },
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        },
+        {
+          "kind": "status_record",
+          "path": "docs/STATUS.md"
+        }
+      ],
+      "limitations": [
+        "Paired Linux clients used mutual TLS through a private relay to disposable receivers. No physical network."
+      ]
+    },
+    {
+      "component": "receiver",
+      "os": "linux",
+      "architecture": "x86_64",
+      "target": "Fleet receiver on Linux x86-64",
+      "maturity": "PARTIAL",
+      "checked_on": "2026-12-22",
+      "evidence": [
+        {
+          "kind": "executable_check",
+          "path": "tests/browser/first-run.mjs"
+        },
+        {
+          "kind": "executable_check",
+          "path": "tests/agentlab/desktop.mjs"
+        },
+        {
+          "kind": "executable_check",
+          "path": "tests/browser/team-fleet.mjs"
+        },
+        {
+          "kind": "executable_check",
+          "path": ".github/workflows/fleet-release.yml"
+        },
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        },
+        {
+          "kind": "status_record",
+          "path": "docs/STATUS.md"
+        }
+      ],
+      "limitations": [
+        "Paired Linux clients used mutual TLS through a private relay to disposable receivers. No physical network."
+      ]
+    },
+    {
+      "component": "receiver",
+      "os": "windows",
+      "architecture": "x86_64",
+      "target": "Fleet receiver on Windows x86-64",
+      "maturity": "PARTIAL",
+      "checked_on": "2026-12-22",
+      "evidence": [
+        {
+          "kind": "executable_check",
+          "path": "tests/browser/first-run.mjs"
+        },
+        {
+          "kind": "executable_check",
+          "path": "tests/agentlab/desktop.mjs"
+        },
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        },
+        {
+          "kind": "status_record",
+          "path": "docs/STATUS.md"
+        }
+      ],
+      "limitations": [
+        "Loopback TLS listener, workspace selection, grant and identity restart only. No physical device or remote network."
+      ]
+    },
+    {
+      "component": "receiver",
+      "os": "windows",
+      "architecture": "arm64",
+      "target": "Fleet receiver on Windows ARM64",
+      "maturity": "PARTIAL",
+      "checked_on": "2026-12-22",
+      "evidence": [
+        {
+          "kind": "executable_check",
+          "path": "tests/browser/first-run.mjs"
+        },
+        {
+          "kind": "executable_check",
+          "path": "tests/agentlab/desktop.mjs"
+        },
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        },
+        {
+          "kind": "status_record",
+          "path": "docs/STATUS.md"
+        }
+      ],
+      "limitations": [
+        "Loopback TLS listener, workspace selection, grant and identity restart only. No physical device or remote network."
+      ]
+    },
+    {
+      "component": "receiver",
+      "os": "other",
+      "architecture": "various",
+      "target": "Fleet receiver on Other",
+      "maturity": "PLANNED",
+      "checked_on": "2026-12-22",
+      "evidence": [
         {
           "kind": "platform_record",
           "path": "docs/PLATFORMS.md"
         }
       ],
+      "limitations": ["No additional OS or hardware target is covered by these checks."]
+    },
+    {
+      "component": "agent",
+      "os": "macos",
+      "architecture": "arm64",
+      "target": "Endpoint agent on macOS ARM64",
+      "maturity": "BUILT_ONLY",
+      "checked_on": "2026-12-22",
+      "evidence": [
+        {
+          "kind": "executable_check",
+          "path": "ops/agent/platform.mjs"
+        },
+        {
+          "kind": "implementation",
+          "path": "cmd/bluesoc-agent/main.go"
+        },
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        },
+        {
+          "kind": "status_record",
+          "path": "docs/STATUS.md"
+        }
+      ],
       "limitations": [
-        "The unsigned Rust collector is packaged. Its installer was exercised without starting the payload.",
-        "A synthetic spool in the browser proves file import only. Native collection requires a separately authorized isolated Mac."
+        "Native package installation and removal left the payload stopped. No host collection."
+      ]
+    },
+    {
+      "component": "agent",
+      "os": "macos",
+      "architecture": "x86_64",
+      "target": "Endpoint agent on macOS Intel",
+      "maturity": "BUILT_ONLY",
+      "checked_on": "2026-12-22",
+      "evidence": [
+        {
+          "kind": "executable_check",
+          "path": "ops/agent/platform.mjs"
+        },
+        {
+          "kind": "implementation",
+          "path": "cmd/bluesoc-agent/main.go"
+        },
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        },
+        {
+          "kind": "status_record",
+          "path": "docs/STATUS.md"
+        }
+      ],
+      "limitations": [
+        "Native package installation and removal left the payload stopped. No host collection."
+      ]
+    },
+    {
+      "component": "agent",
+      "os": "linux",
+      "architecture": "arm64",
+      "target": "Endpoint agent on Linux ARM64",
+      "maturity": "PARTIAL",
+      "checked_on": "2026-12-22",
+      "evidence": [
+        {
+          "kind": "executable_check",
+          "path": "tests/browser/team-fleet.mjs"
+        },
+        {
+          "kind": "executable_check",
+          "path": "ops/agent/verify_linux.py"
+        },
+        {
+          "kind": "executable_check",
+          "path": ".github/workflows/fleet-release.yml"
+        },
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        },
+        {
+          "kind": "status_record",
+          "path": "docs/STATUS.md"
+        }
+      ],
+      "limitations": [
+        "Two isolated Debian guests on a matching Ubuntu runner. Only the first device sampled processes with an explicit scope. The second reported health in Minimal. No host sampling."
+      ]
+    },
+    {
+      "component": "agent",
+      "os": "linux",
+      "architecture": "x86_64",
+      "target": "Endpoint agent on Linux x86-64",
+      "maturity": "PARTIAL",
+      "checked_on": "2026-12-22",
+      "evidence": [
+        {
+          "kind": "executable_check",
+          "path": "tests/browser/team-fleet.mjs"
+        },
+        {
+          "kind": "executable_check",
+          "path": "ops/agent/verify_linux.py"
+        },
+        {
+          "kind": "executable_check",
+          "path": ".github/workflows/fleet-release.yml"
+        },
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        },
+        {
+          "kind": "status_record",
+          "path": "docs/STATUS.md"
+        }
+      ],
+      "limitations": [
+        "Two isolated Debian guests on a matching Ubuntu runner. Only the first device sampled processes with an explicit scope. The second reported health in Minimal. No host sampling."
+      ]
+    },
+    {
+      "component": "agent",
+      "os": "windows",
+      "architecture": "x86_64",
+      "target": "Endpoint agent on Windows x86-64",
+      "maturity": "PARTIAL",
+      "checked_on": "2026-12-22",
+      "evidence": [
+        {
+          "kind": "executable_check",
+          "path": "tests/agentlab/installed_windows_test.go"
+        },
+        {
+          "kind": "executable_check",
+          "path": ".github/workflows/agents.yml"
+        },
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        },
+        {
+          "kind": "status_record",
+          "path": "docs/STATUS.md"
+        }
+      ],
+      "limitations": [
+        "Synthetic file and stdin enrollment, verification, queue and removal on a Windows runner. No process sampling."
+      ]
+    },
+    {
+      "component": "agent",
+      "os": "windows",
+      "architecture": "arm64",
+      "target": "Endpoint agent on Windows ARM64",
+      "maturity": "PARTIAL",
+      "checked_on": "2026-12-22",
+      "evidence": [
+        {
+          "kind": "executable_check",
+          "path": "tests/agentlab/installed_windows_test.go"
+        },
+        {
+          "kind": "executable_check",
+          "path": ".github/workflows/agents.yml"
+        },
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        },
+        {
+          "kind": "status_record",
+          "path": "docs/STATUS.md"
+        }
+      ],
+      "limitations": [
+        "Synthetic file and stdin enrollment, verification, queue and removal on a Windows runner. No process sampling."
+      ]
+    },
+    {
+      "component": "agent",
+      "os": "other",
+      "architecture": "various",
+      "target": "Endpoint agent on Other",
+      "maturity": "PLANNED",
+      "checked_on": "2026-12-22",
+      "evidence": [
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        }
+      ],
+      "limitations": ["No additional OS or hardware target is covered by these checks."]
+    },
+    {
+      "component": "rust_endpoint",
+      "os": "macos",
+      "architecture": "arm64",
+      "target": "Rust endpoint on macOS ARM64",
+      "maturity": "BUILT_ONLY",
+      "checked_on": "2026-12-22",
+      "evidence": [
+        {
+          "kind": "executable_check",
+          "path": "ops/agent/platform.mjs"
+        },
+        {
+          "kind": "implementation",
+          "path": "endpoint/src/lib.rs"
+        },
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        },
+        {
+          "kind": "status_record",
+          "path": "docs/STATUS.md"
+        }
+      ],
+      "limitations": [
+        "Native package installation and removal left the payload stopped. No host collection."
+      ]
+    },
+    {
+      "component": "rust_endpoint",
+      "os": "macos",
+      "architecture": "x86_64",
+      "target": "Rust endpoint on macOS Intel",
+      "maturity": "BUILT_ONLY",
+      "checked_on": "2026-12-22",
+      "evidence": [
+        {
+          "kind": "executable_check",
+          "path": "ops/agent/platform.mjs"
+        },
+        {
+          "kind": "implementation",
+          "path": "endpoint/src/lib.rs"
+        },
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        },
+        {
+          "kind": "status_record",
+          "path": "docs/STATUS.md"
+        }
+      ],
+      "limitations": [
+        "Native package installation and removal left the payload stopped. No host collection."
       ]
     },
     {
       "component": "rust_endpoint",
       "os": "linux",
       "architecture": "arm64",
-      "target": "Rust endpoint collector on Linux ARM64",
+      "target": "Rust endpoint on Linux ARM64",
       "maturity": "PARTIAL",
-      "checked_on": "2026-12-19",
+      "checked_on": "2026-12-22",
       "evidence": [
+        {
+          "kind": "executable_check",
+          "path": "tests/browser/team-fleet.mjs"
+        },
+        {
+          "kind": "executable_check",
+          "path": "ops/agent/verify_linux.py"
+        },
+        {
+          "kind": "executable_check",
+          "path": ".github/workflows/fleet-release.yml"
+        },
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        },
         {
           "kind": "status_record",
           "path": "docs/STATUS.md"
-        },
-        {
-          "kind": "implementation",
-          "path": "tests/browser/team-fleet.mjs"
         }
       ],
       "limitations": [
-        "A real Rust collector delivered through its paired agent inside a networkless Linux ARM64 container. No independent machine or OS service was tested."
+        "Two isolated Debian guests on a matching Ubuntu runner. Only the first device sampled processes with an explicit scope. The second reported health in Minimal. No host sampling."
       ]
     },
     {
       "component": "rust_endpoint",
       "os": "linux",
       "architecture": "x86_64",
-      "target": "Rust endpoint collector on Linux x86-64",
+      "target": "Rust endpoint on Linux x86-64",
       "maturity": "PARTIAL",
-      "checked_on": "2026-12-19",
+      "checked_on": "2026-12-22",
       "evidence": [
+        {
+          "kind": "executable_check",
+          "path": "tests/browser/team-fleet.mjs"
+        },
+        {
+          "kind": "executable_check",
+          "path": "ops/agent/verify_linux.py"
+        },
+        {
+          "kind": "executable_check",
+          "path": ".github/workflows/fleet-release.yml"
+        },
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        },
         {
           "kind": "status_record",
           "path": "docs/STATUS.md"
-        },
-        {
-          "kind": "implementation",
-          "path": "tests/browser/team-fleet.mjs"
         }
       ],
       "limitations": [
-        "Linux x86-64 musl collector and agent delivered through translated execution in a Linux ARM64 container. A native x86-64 host remains untested."
+        "Two isolated Debian guests on a matching Ubuntu runner. Only the first device sampled processes with an explicit scope. The second reported health in Minimal. No host sampling."
       ]
     },
     {
       "component": "rust_endpoint",
       "os": "windows",
       "architecture": "x86_64",
-      "target": "Rust endpoint collector on Windows x86-64",
+      "target": "Rust endpoint on Windows x86-64",
       "maturity": "PLANNED",
-      "checked_on": "2026-12-19",
+      "checked_on": "2026-12-22",
       "evidence": [
         {
-          "kind": "status_record",
-          "path": "docs/STATUS.md"
-        },
-        {
-          "kind": "implementation",
-          "path": "cmd/bluesoc-endpoint/main_windows.go"
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
         }
       ],
-      "limitations": [
-        "The Windows companion is written in Go. A Windows port of the Rust collector remains out of scope for this build."
-      ]
+      "limitations": ["Windows uses a separate Go companion. No Rust collector package on this OS."]
+    },
+    {
+      "component": "rust_endpoint",
+      "os": "windows",
+      "architecture": "arm64",
+      "target": "Rust endpoint on Windows ARM64",
+      "maturity": "PLANNED",
+      "checked_on": "2026-12-22",
+      "evidence": [
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        }
+      ],
+      "limitations": ["Windows uses a separate Go companion. No Rust collector package on this OS."]
     },
     {
       "component": "rust_endpoint",
@@ -506,8 +1496,16 @@
       "architecture": "arm64",
       "target": "Native package on macOS ARM64",
       "maturity": "PARTIAL",
-      "checked_on": "2026-12-19",
+      "checked_on": "2026-12-22",
       "evidence": [
+        {
+          "kind": "executable_check",
+          "path": ".github/workflows/agents.yml"
+        },
+        {
+          "kind": "executable_check",
+          "path": "ops/agent/platform.mjs"
+        },
         {
           "kind": "executable_check",
           "path": "cmd/bluesoc-setup/main_test.go"
@@ -515,11 +1513,47 @@
         {
           "kind": "platform_record",
           "path": "docs/PLATFORMS.md"
+        },
+        {
+          "kind": "status_record",
+          "path": "docs/STATUS.md"
         }
       ],
       "limitations": [
-        "The endpoint installer ran install, verify and removal in a disposable directory. The collector was never started.",
-        "No signed or notarized desktop installer. The Lite package runs as a standalone executable."
+        "Unsigned endpoint install, verification and removal on a native runner. The endpoint is built separately and is absent from the published Lite packages."
+      ]
+    },
+    {
+      "component": "package",
+      "os": "macos",
+      "architecture": "x86_64",
+      "target": "Native package on macOS Intel",
+      "maturity": "PARTIAL",
+      "checked_on": "2026-12-22",
+      "evidence": [
+        {
+          "kind": "executable_check",
+          "path": ".github/workflows/agents.yml"
+        },
+        {
+          "kind": "executable_check",
+          "path": "ops/agent/platform.mjs"
+        },
+        {
+          "kind": "executable_check",
+          "path": "cmd/bluesoc-setup/main_test.go"
+        },
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        },
+        {
+          "kind": "status_record",
+          "path": "docs/STATUS.md"
+        }
+      ],
+      "limitations": [
+        "Unsigned endpoint install, verification and removal on a native runner. The endpoint is built separately and is absent from the published Lite packages."
       ]
     },
     {
@@ -528,24 +1562,31 @@
       "architecture": "arm64",
       "target": "Native package on Linux ARM64",
       "maturity": "PARTIAL",
-      "checked_on": "2026-12-19",
+      "checked_on": "2026-12-22",
       "evidence": [
+        {
+          "kind": "executable_check",
+          "path": ".github/workflows/agents.yml"
+        },
+        {
+          "kind": "executable_check",
+          "path": "ops/agent/platform.mjs"
+        },
         {
           "kind": "executable_check",
           "path": "ops/agent/verify_linux.py"
         },
         {
-          "kind": "executable_check",
-          "path": "cmd/bluesoc-setup/recovery_test.go"
-        },
-        {
           "kind": "platform_record",
           "path": "docs/PLATFORMS.md"
+        },
+        {
+          "kind": "status_record",
+          "path": "docs/STATUS.md"
         }
       ],
       "limitations": [
-        "Unsigned agent setup, offline upgrade and rollback were exercised in a disposable container on ARM64.",
-        "No native distribution package manager, desktop installer or publisher signature was tested."
+        "Unsigned endpoint install, verification and removal on a native runner. The endpoint is built separately and is absent from the published Lite packages."
       ]
     },
     {
@@ -554,24 +1595,31 @@
       "architecture": "x86_64",
       "target": "Native package on Linux x86-64",
       "maturity": "PARTIAL",
-      "checked_on": "2026-12-19",
+      "checked_on": "2026-12-22",
       "evidence": [
+        {
+          "kind": "executable_check",
+          "path": ".github/workflows/agents.yml"
+        },
+        {
+          "kind": "executable_check",
+          "path": "ops/agent/platform.mjs"
+        },
         {
           "kind": "executable_check",
           "path": "ops/agent/verify_linux.py"
         },
         {
-          "kind": "executable_check",
-          "path": "cmd/bluesoc-setup/recovery_test.go"
-        },
-        {
           "kind": "platform_record",
           "path": "docs/PLATFORMS.md"
+        },
+        {
+          "kind": "status_record",
+          "path": "docs/STATUS.md"
         }
       ],
       "limitations": [
-        "Unsigned agent setup, offline upgrade and rollback were exercised in a disposable container under x86-64 translation on ARM64.",
-        "No native distribution package manager, desktop installer or publisher signature was tested."
+        "Unsigned endpoint install, verification and removal on a native runner. The endpoint is built separately and is absent from the published Lite packages."
       ]
     },
     {
@@ -579,20 +1627,69 @@
       "os": "windows",
       "architecture": "x86_64",
       "target": "Native package on Windows x86-64",
-      "maturity": "BUILT_ONLY",
-      "checked_on": "2026-12-19",
+      "maturity": "PARTIAL",
+      "checked_on": "2026-12-22",
       "evidence": [
+        {
+          "kind": "executable_check",
+          "path": ".github/workflows/agents.yml"
+        },
+        {
+          "kind": "executable_check",
+          "path": "ops/agent/platform.mjs"
+        },
+        {
+          "kind": "executable_check",
+          "path": "cmd/bluesoc-setup/main_test.go"
+        },
+        {
+          "kind": "executable_check",
+          "path": "tests/windows/lite.ps1"
+        },
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        },
         {
           "kind": "status_record",
           "path": "docs/STATUS.md"
-        },
-        {
-          "kind": "implementation",
-          "path": "ops/agent/platform.mjs"
         }
       ],
       "limitations": [
-        "Unsigned standalone agent setup cross-built for Windows. There is no desktop installer, native runtime check, automatic service or code signature."
+        "Unsigned endpoint install, verification and removal on a native runner. The endpoint is built separately and is absent from the published Lite packages."
+      ]
+    },
+    {
+      "component": "package",
+      "os": "windows",
+      "architecture": "arm64",
+      "target": "Native package on Windows ARM64",
+      "maturity": "PARTIAL",
+      "checked_on": "2026-12-22",
+      "evidence": [
+        {
+          "kind": "executable_check",
+          "path": ".github/workflows/agents.yml"
+        },
+        {
+          "kind": "executable_check",
+          "path": "ops/agent/platform.mjs"
+        },
+        {
+          "kind": "executable_check",
+          "path": "cmd/bluesoc-setup/main_test.go"
+        },
+        {
+          "kind": "platform_record",
+          "path": "docs/PLATFORMS.md"
+        },
+        {
+          "kind": "status_record",
+          "path": "docs/STATUS.md"
+        }
+      ],
+      "limitations": [
+        "Unsigned endpoint install, verification and removal on a native runner. The endpoint is built separately and is absent from the published Lite packages."
       ]
     },
     {

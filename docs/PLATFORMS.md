@@ -1,10 +1,48 @@
 # Blue SOC 0.2.0 platform and source checks
 
-**Choose the component first.** The server stores evidence and serves the browser console. The optional Fleet receiver accepts authenticated deliveries. On an enrolled machine the agent handles identity, receipts and transport. Its companion collector samples only when the operator starts collection. The offline installer places both binaries together.
+Start with the [online demo](https://imranqsl212.github.io/BlueTeam-SOC/) or [install Lite](lite-preview.md). The console, optional TLS receiver and Team mode share a server executable. The [endpoint installer](endpoint-install.md) is built separately. It places an agent and a companion collector on an authorized device. Installing the tools does not start collection.
 
-For the shortest path, start with the [Lite guide](../README.md), then use the [endpoint setup instructions](endpoint-install.md) or the [Team lab](team.md). The checks below used synthetic workspaces and disposable test inputs. They cover the local preview tested on 19 December 2026 UTC.
+## RC2 checks on 22 December 2026
 
-## What ran
+The five [published Lite kits](https://github.com/Imranqsl212/BlueTeam-SOC/releases/tag/v0.2.0-rc.2) and source archive identify revision `080669dc3fc9591f64a8bee89be3b62099e86e7b`. Later checks use those same binaries unless marked as source builds. The public demo comes from [Pages](https://github.com/Imranqsl212/BlueTeam-SOC/commit/86144b32efea441b67c3ec53e4f555c489dfcc36). Its responsive layout changed after packaging.
+
+| Test environment | Web demo | Lite and browser console | Team | Fleet receiver | Endpoint agent | Process collector |
+| --- | --- | --- | --- | --- | --- | --- |
+| macOS 15 Apple Silicon | NATIVE PASS | NATIVE PASS | NATIVE PASS | NATIVE PASS, paired | BUILD ONLY | BUILD ONLY |
+| macOS 15 Intel | NATIVE PASS | NATIVE PASS | NOT RUN | NATIVE PASS, loopback | BUILD ONLY | BUILD ONLY |
+| Ubuntu 24.04 x64 | NATIVE PASS | NATIVE PASS | NATIVE PASS, paired | NATIVE PASS, paired | BUILD ONLY on host | BUILD ONLY on host |
+| Ubuntu 24.04 ARM64 | NATIVE PASS | NATIVE PASS | NATIVE PASS, paired | NATIVE PASS, paired | BUILD ONLY on host | BUILD ONLY on host |
+| Debian 12 x64, private guests on x64 | NOT RUN | NOT RUN | NOT RUN | NOT RUN | CONTAINER PASS | CONTAINER PASS |
+| Debian 12 ARM64, private guests on ARM64 | NOT RUN | CONTAINER PASS, Lite API | NOT RUN | NOT RUN | CONTAINER PASS | CONTAINER PASS |
+| Debian 12 x64 translated on ARM64 | NOT RUN | EMULATED, Lite API | NOT RUN | NOT RUN | EMULATED | EMULATED |
+| Fedora 44 ARM64, private guest | NOT RUN | CONTAINER PASS, Lite API | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
+| Windows Server 2025 x64 | NATIVE PASS | NATIVE PASS | NOT RUN | NATIVE PASS, loopback | NATIVE PASS, synthetic input | BUILD ONLY |
+| Windows 11 ARM64 | NATIVE PASS, Chromium | NATIVE PASS, source and Chromium | NOT RUN | NATIVE PASS, loopback | NATIVE PASS, synthetic input | BUILD ONLY |
+
+- **NATIVE PASS** means an exercise ran on the matching OS and CPU. This includes fresh hosted runners. **CONTAINER PASS** means it ran inside an isolated Linux guest with matching CPU. **EMULATED** indicates translation. **BUILD ONLY** gives no runtime credit for that payload. **NOT RUN** has no current observation. See the [component matrix](supported-platforms.md) for the narrower scope of these checks.
+- **Web demo** covers the static HTML from disk and loopback. On Ubuntu x64 the public URL matched the reviewed HTML before each navigation and reload in all 12 exercises across three browser engines. **Lite** includes the packaged console and saved rule regression in Chromium, Firefox and WebKit on all five package targets. Narrow screens, keyboard, touch emulation and scaled layouts were exercised. Physical phones and Safari were not tested. Windows ARM64 ran a source build with Chromium only and has no Lite download.
+- **Installation** used empty application directories, isolated data and a runtime PATH without build tools. The [Windows checks](../.github/workflows/lite-windows.yml) cover 64-bit Windows PowerShell 5.1 and PowerShell 7, including interrupted startup, restart, port conflicts, refusal to replace existing data, backup, restore and cleanup. The [POSIX checks](../.github/workflows/lite-posix.yml) cover both Mac and Ubuntu architectures. RC1 migration and rollback used separate data copies on Apple Silicon and in Debian and Fedora guests. RC1 had no Intel Mac or Windows package.
+- **Team** used temporary PostgreSQL and SQLite stores. Linux used two enrolled clients and two browser sessions. macOS ARM64 also ran the four roles and the [timed workload](team-load.md). **Loopback** covers listener startup, grant creation and identity across restart. **Paired** includes mutual TLS delivery, replay, revocation and recovery. It does not establish wide-area availability.
+- **Endpoint** setup passed native install, verify and removal on all six OS and CPU combinations. On Windows, both agent builds enrolled against loopback and exercised synthetic file and stdin delivery. The Windows companion is written in Go. macOS payloads remained stopped. Only isolated Debian guests ran the Rust process sampler. One device used an explicit test process scope. The other used Minimal for identity and health. No physical endpoint, OS reboot or power loss was tested.
+- **Boundaries**. The signed checksum list covers release files. Publisher code signing and Apple notarization remain **BLOCKED**. The [formal gate check](STATUS.md) reports **FAIL** for production distribution.
+
+### Evidence by revision
+
+Use these harness revisions to distinguish the source of a binary from the test that exercised it. The manual workflows use read-only repository permissions.
+
+| Harness revision | Scope |
+| --- | --- |
+| [080669d](https://github.com/Imranqsl212/BlueTeam-SOC/commit/080669dc3fc9591f64a8bee89be3b62099e86e7b/checks) | Windows x64 fresh installation and public one-command install, Linux x64 source verification and Rust unit tests. The Windows agent stdin harness first failed here. |
+| [bd47f3a](https://github.com/Imranqsl212/BlueTeam-SOC/commit/bd47f3ac21f4c30d29580d7be6066fb0555b6cbf/checks) | Published POSIX installer on four native targets. |
+| [f069bd6](https://github.com/Imranqsl212/BlueTeam-SOC/commit/f069bd66c012f2a5deee046d70e299c25023bcbf/checks) | Source-built desktop, receiver smoke and endpoint setup on six native hosts. File and stdin delivery passed on both Windows architectures after separating the two checks. |
+| [2b3dede](https://github.com/Imranqsl212/BlueTeam-SOC/commit/2b3dede2e5c83302dcf3465095032701e53659a5/checks) | [Browser journeys](../.github/workflows/lite-browser.yml) against published Lite, including the corrected 320 px demo layout. |
+| [1bbb7d5](https://github.com/Imranqsl212/BlueTeam-SOC/commit/1bbb7d5e4d257194843576d3e9983858a73fc6ca/checks) | [Two-device lab](../.github/workflows/fleet-release.yml) on x64 and ARM64 Ubuntu. The server comes from the published Lite kit. The Linux agent and Rust collector are built from the matching RC2 source archive. |
+| [5925205](https://github.com/Imranqsl212/BlueTeam-SOC/commit/59252055ada5a18a1d1f2e57eb36b8f3b1ddc62f/checks) | [Public demo](https://imranqsl212.github.io/BlueTeam-SOC/) and local copy in Chromium, Firefox and WebKit, each at four viewport settings. |
+
+With the pinned browser engines installed, run `node tests/browser/static-demo.mjs firefox` to exercise the local page. For the optional public check, add `--published`. This allows only GET navigation to the exact Pages URL and refuses redirects or changed content. The default test needs no network access beyond loopback.
+
+<details>
+<summary>Earlier local checks on 19–20 December 2026, before the RC2 native runners</summary>
 
 A **PASS** applies only to the operation named in a cell. **NOT_RUN** means this review has no runtime result for that component on the specified host. A build checks the format, architecture and bytes of the binaries. It cannot establish that they start on the destination OS.
 
@@ -19,9 +57,9 @@ A **PASS** applies only to the operation named in a cell. **NOT_RUN** means this
 
 The Linux Lite checks started the static server as an unprivileged user in a network-isolated Debian guest. Each build served the eight-event sample and a separate eight-record import, delivered eight SSE frames, rejected duplicate insertion and resumed after cursor four following a restart. HTTP response bytes were compared with the input. The guest did not run Chromium or the separate `soc-observe` binary. The x86-64 executable ran under translation on ARM64.
 
-On 20 December 2026 UTC, the local kit quickstart passed against `public/SHA256SUMS` SHA-256 `0a8975e456df4d672cddfd9f779908e30f9f43d0882749efe0e9db35f70109c5`. An isolated Debian 12 ARM64 guest with x86-64 translation and no external networking verified the checksum list, returned eight events and three alerts, stopped on SIGINT and reopened the local database. The runner reported 8.350 seconds. The server SHA-256 was `939ff31c7291eff124bc55188229bceca8ce1757288b123668e993212b6e6d17`; the quickstart probe SHA-256 was `919047bfa0876e07bb8a3911da4adc47d62a604f1ab0ae68cf60243fa46d539f`. Native Linux x64 hardware remains untested.
+On 20 December 2026 UTC, the local kit quickstart passed against `public/SHA256SUMS` SHA-256 `0a8975e456df4d672cddfd9f779908e30f9f43d0882749efe0e9db35f70109c5`. An isolated Debian 12 ARM64 guest with x86-64 translation and no external networking verified the checksum list, returned eight events and three alerts, stopped on SIGINT and reopened the local database. The runner reported 8.350 seconds. The server SHA-256 was `939ff31c7291eff124bc55188229bceca8ce1757288b123668e993212b6e6d17`; the quickstart probe SHA-256 was `919047bfa0876e07bb8a3911da4adc47d62a604f1ab0ae68cf60243fa46d539f`. This exercise had no native Linux x64 runner.
 
-All six **endpoint** archives passed local build and read-back checks. Linux and macOS use a Rust collector. Windows uses a Go companion. The two macOS packages are named `darwin-arm64` and `darwin-amd64` in the build tools. Fleet uses `macos`. The installer test on Apple Silicon did not launch either payload. Windows queue and selection tests used synthetic probes. Windows ACLs, PowerShell enrollment and native process access still require a Windows runner.
+All six **endpoint** archives passed local build and read-back checks. Linux and macOS use a Rust collector. Windows uses a Go companion. The two macOS packages are named `darwin-arm64` and `darwin-amd64` in the build tools. Fleet uses `macos`. The installer test on Apple Silicon did not launch either payload. Windows queue and selection tests used synthetic probes. Windows ACLs, PowerShell enrollment and native process access were outside that earlier exercise.
 
 Both Linux exercises used Docker Desktop with a non-root account, no added privileges, no host mounts and external networking disabled. The [upgrade test](../tests/agentlab/upgrade_linux_test.go) used a real TLS receiver, grant registry and record decoder with an in-memory test sink. Both targets exercised first contact, refusal of a reused grant, a delivery outage, replay, pause and resume, certificate rotation, revocation and removal. The receiver ran in the guest. The [separate Team exercise](../tests/teamupgrade/versions.mjs) used a server on macOS, disposable PostgreSQL and an older Linux agent.
 
@@ -29,9 +67,11 @@ The installed-pair Team exercise on 20 December used two isolated Linux ARM64 gu
 
 Host limits matter. There was no native x86-64 Linux, Windows or Intel Mac runner in this lab. The development Mac was excluded from endpoint sampling. Native Windows and macOS collector execution are **NOT_RUN** in this review. Independent physical machines, power loss and OS reboot remain **NOT_RUN**. The installer creates no background service or login item.
 
+</details>
+
 ## Connect a device
 
-The browser address opens the local console. The receiver has its own TLS listener. For a fresh Lite lab on one machine use the following command from an unpacked Lite directory. In the local review kit, run from `public/` and replace `./bin/bluesoc` with the matching `./packages/darwin-arm64/bluesoc`, `./packages/linux-arm64/bluesoc` or `./packages/linux-amd64/bluesoc` path.
+For an installed console, [reuse the original data and receiver settings](fleet-quickstart.md). The console and TLS receiver have separate addresses. For a fresh single-machine lab only, run this from an unpacked POSIX Lite directory.
 
 ```sh
 ./bin/bluesoc start -home ./private -fleet-listen 127.0.0.1:9443
@@ -127,7 +167,7 @@ go test -mod=readonly -count=1 -run '^TestConnectorImportAndFollow$' ./internal/
 
 For a VPS or VM, install on an authorized supported guest or supply a matching export. A container sees only its permitted namespaces and files, though aggregate counters may reflect the host. Kubernetes has no automatic cluster discovery or native watch in this preview. Supply an explicitly selected workload export. For cloud activity, project CloudTrail management records before import. For network devices and routers, supply a matching Zeek or Suricata sensor export. The readers do not poll devices, acquire packets or subscribe to vendor APIs.
 
-## Reproduce the outstanding native checks
+## Reproduce the native checks
 
 Use disposable hosts and a fresh checkout with approved dependencies. The [platform workflow](../.github/workflows/agents.yml) lists Go, Node and Python versions. Prepare the matching Rust 1.88.0 target for Linux or macOS and the Go module cache first. Use a separate clean checkout per target. Stop on an error.
 
@@ -140,7 +180,7 @@ python3 -I -B ops/agent/archive.py "$target" installer .
 go test -mod=readonly -count=1 ./cmd/bluesoc-agent ./cmd/bluesoc-setup ./internal/privatefs ./internal/wincollector
 ```
 
-On a Windows x64 or arm64 test host with native tools and local NTFS, use PowerShell. The first Go exercise uses synthetic loopback registration and verification. The installed-pair PowerShell stdin test is currently built only for x64.
+On a Windows x64 or arm64 test host with native tools and local NTFS, use PowerShell. The first Go exercise uses synthetic loopback registration and verification. The installed-pair checks run on both Windows architectures.
 
 ```powershell
 $target = "windows-$(go env GOHOSTARCH)"
@@ -149,7 +189,7 @@ python -I -B ops/agent/archive.py $target installer .
 go test -mod=readonly -count=1 -timeout=6m -run '^TestWindows' ./cmd/bluesoc-agent ./internal/fleet ./internal/readers ./internal/wincollector ./internal/privatefs
 ```
 
-For the additional Windows x64 exercise, keep the freshly built `installer` directory and use PowerShell 7.
+For the additional Windows file and stdin exercise, keep the freshly built `installer` directory and use PowerShell 7.
 
 ```powershell
 $env:BLUESOC_TEST_PWSH = Join-Path $PSHOME 'pwsh.exe'

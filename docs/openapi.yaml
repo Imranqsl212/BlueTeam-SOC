@@ -203,7 +203,20 @@ paths:
                 properties:
                   workspace: { type: string }
                   origin: { type: string }
-                  devices: { type: array, items: { type: object } }
+                  devices:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        last_event:
+                          type: string
+                          description: Latest receipt of any event, or empty if none.
+                        verified_at:
+                          type: string
+                          description: Latest receipt of a connection test, or empty if none.
+                        last_process_start:
+                          type: string
+                          description: Latest UTC process_start observation, empty if none, omitted by older receivers.
                   targets: { type: array, items: { type: object } }
                   at: { type: string, format: date-time }
                   grant_pending:

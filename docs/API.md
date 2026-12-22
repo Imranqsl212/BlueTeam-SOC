@@ -57,6 +57,8 @@ On an older receiver, Lite checks devices with behavioral cases once during pair
 
 ### Fleet administration
 
+Each device in `GET /fleet` distinguishes three clocks. `last_event` is the most recent receipt of any event, including health and connection checks. `verified_at` records receipt of a connection test. `last_process_start` is the latest UTC observation time of a `process_start` for that device and workspace, even when older records arrive late. An empty string means there is no matching evidence. If an older receiver omits the field, the observation time is unknown. An initial process snapshot, connectivity test or heartbeat cannot confirm a new process started.
+
 The primary receiver exposes four POST operations on the dashboard origin. They require the configured receiver workspace. With a role policy, only admins may call them. The [request and response schemas](openapi.yaml) describe all four. Use JSON bodies up to 4 KiB.
 
 An enrollment status poll may add the `X-Fleet-Grant-SHA256` header to `GET /fleet?active_alias=…`. The value is the lowercase SHA-256 digest of the 64-character grant token, sent in a header rather than a URL. Under an access policy, only an admin may include this header. The exact workspace, alias and unexpired pending grant must match. The response adds the boolean `grant_pending`; it never echoes the digest or raw token. A false result means no matching pending grant remains. `devices` still lists the current non-revoked device for the alias, which may have been registered with a replacement grant. Check `expected_device_id` to bind it to one invitation.

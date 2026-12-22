@@ -28,8 +28,10 @@ func replayFleetPage(tx *sql.Tx, w string, byID map[string]*fleetDevice) error {
 	for _, d := range byID {
 		if err := tx.QueryRow(`SELECT count(*),coalesce(max(json_extract(data,'$.ingested')),''),
 			coalesce(max(CASE WHEN json_extract(data,'$.kind')='connection_test'
-			THEN json_extract(data,'$.ingested') END),'') FROM events WHERE w=? AND id>=? AND id<?`,
-			w, d.ID+":", d.ID+";").Scan(&d.Events, &d.LastEvent, &d.VerifiedAt); err != nil {
+			THEN json_extract(data,'$.ingested') END),''),
+			coalesce(max(CASE WHEN json_extract(data,'$.kind')='process_start' THEN ts END),'')
+			FROM events WHERE w=? AND id>=? AND id<?`,
+			w, d.ID+":", d.ID+";").Scan(&d.Events, &d.LastEvent, &d.VerifiedAt, &d.LastProcessStart); err != nil {
 			return err
 		}
 		events, err := readRows[model.Event](tx, `SELECT data FROM events WHERE w=? AND id>=? AND id<?

@@ -237,6 +237,17 @@ const fleetReadings = `SELECT e.data FROM json_each(?) AS page CROSS JOIN events
    ORDER BY rowid DESC LIMIT 20
  ) ORDER BY e.rowid`
 
+// LastEvent follows receipt time for all traffic. A reverse seek per device
+// keeps process evidence separate even when a newer heartbeat arrives first.
+// Unary + strips the column affinity to match the substr expression index.
+// A plain TEXT comparison forces a scan of all starts in the workspace.
+const fleetPageStats = `SELECT f.device,f.events,f.last_event,f.verified_at,f.alerts,min(f.weight,100),
+ coalesce((SELECT e.ts FROM events AS e INDEXED BY fleet_starts
+   WHERE e.w GLOB 'fleet-*' AND e.w=f.w AND substr(e.id,1,32)=+f.device
+     AND json_extract(e.data,'$.kind')='process_start'
+   ORDER BY e.ts DESC,length(e.id) DESC,e.id DESC LIMIT 1),'')
+ FROM fleet_stats AS f WHERE f.w=? AND f.device IN (SELECT value FROM json_each(?))`
+
 func readFleetPage(ctx context.Context, tx *sql.Tx, w string, byID map[string]*fleetDevice) error {
 	if len(byID) == 0 {
 		return nil
@@ -247,20 +258,19 @@ func readFleetPage(ctx context.Context, tx *sql.Tx, w string, byID map[string]*f
 	}
 	page := encode(ids)
 	live := sessionFor(ctx).live
-	rows, err := tx.Query(`SELECT device,events,last_event,verified_at,alerts,min(weight,100)
-		FROM fleet_stats WHERE w=? AND device IN (SELECT value FROM json_each(?))`, w, page)
+	rows, err := tx.QueryContext(ctx, fleetPageStats, w, page)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var id, last, verified string
+		var id, last, verified, started string
 		var n, alerts, risk int
-		if err := rows.Scan(&id, &n, &last, &verified, &alerts, &risk); err != nil {
+		if err := rows.Scan(&id, &n, &last, &verified, &alerts, &risk, &started); err != nil {
 			return err
 		}
 		v := byID[id]
-		v.Events, v.LastEvent, v.VerifiedAt = n, last, verified
+		v.Events, v.LastEvent, v.VerifiedAt, v.LastProcessStart = n, last, verified, started
 		if !live {
 			v.Alerts, v.Risk = alerts, risk
 		}

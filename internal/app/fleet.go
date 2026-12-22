@@ -178,15 +178,16 @@ func (s *Store) receiveFleet(ctx context.Context, d fleet.Device, rows []json.Ra
 
 type fleetDevice struct {
 	fleet.Device
-	TargetVersion string `json:"target_version"`
-	VersionState  string `json:"version_state"`
-	Status        string `json:"status"`
-	Events        int    `json:"events"`
-	LastEvent     string `json:"last_event"`
-	VerifiedAt    string `json:"verified_at"`
-	Readings      []obj  `json:"readings"`
-	Alerts        int    `json:"alerts"`
-	Risk          int    `json:"risk"`
+	TargetVersion    string `json:"target_version"`
+	VersionState     string `json:"version_state"`
+	Status           string `json:"status"`
+	Events           int    `json:"events"`
+	LastEvent        string `json:"last_event"`
+	LastProcessStart string `json:"last_process_start"`
+	VerifiedAt       string `json:"verified_at"`
+	Readings         []obj  `json:"readings"`
+	Alerts           int    `json:"alerts"`
+	Risk             int    `json:"risk"`
 }
 
 func fleetEndpointStatus(d fleet.Device, at time.Time) string {

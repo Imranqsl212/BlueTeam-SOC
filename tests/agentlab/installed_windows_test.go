@@ -1,4 +1,4 @@
-//go:build windows && amd64 && bluesoc_installed
+//go:build windows && (amd64 || arm64) && bluesoc_installed
 
 // This opt-in CI exercise uses the output of ops/agent/platform.mjs. Ordinary
 // Go tests must never execute an installer left in a developer's checkout.
@@ -19,6 +19,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -30,7 +31,7 @@ import (
 
 func TestWindowsInstalledPair(t *testing.T) {
 	const workspace = "windows-lab"
-	spec := fleet.Spec{Alias: "edge-01", OS: "windows", Arch: "amd64", Profile: "minimal"}
+	spec := fleet.Spec{Alias: "edge-01", OS: "windows", Arch: runtime.GOARCH, Profile: "minimal"}
 	root := filepath.Join(t.TempDir(), "Installed pair")
 	if err := privatefs.Mkdir(root); err != nil {
 		t.Fatal(err)

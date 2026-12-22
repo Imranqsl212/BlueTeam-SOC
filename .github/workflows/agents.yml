@@ -107,7 +107,7 @@ jobs:
           CGO_ENABLED: '1'
         run: go test -mod=readonly -count=1 -timeout=6m -run '^TestWindows' ./internal/fleet ./internal/readers
       - name: Exercise the installed Windows pair with PowerShell stdin and loopback receipts
-        if: matrix.target == 'windows-amd64'
+        if: startsWith(matrix.target, 'windows-')
         shell: pwsh
         env:
           CGO_ENABLED: '0'
@@ -138,6 +138,8 @@ jobs:
         include:
           - runner: windows-2025
             target: windows-amd64
+          - runner: windows-11-arm
+            target: windows-arm64
           - runner: ubuntu-24.04
             target: linux-amd64
           - runner: macos-15
@@ -170,6 +172,31 @@ jobs:
           npm run typecheck
           npm run build
           cp web/index.html web/dist/index.html
+      - name: Prepare a pinned native C compiler for Windows ARM64
+        if: matrix.target == 'windows-arm64'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'Arm64') {
+              throw 'Expected Windows ARM64.'
+          }
+          # The Windows ARM64 digest is from https://ziglang.org/download/index.json.
+          $toolchain = 'zig-aarch64-windows-0.14.1'
+          $archive = Join-Path $env:RUNNER_TEMP "$toolchain.zip"
+          Invoke-WebRequest -Uri "https://ziglang.org/download/0.14.1/$toolchain.zip" -OutFile $archive -TimeoutSec 240
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne 'b5aac0ccc40dd91e8311b1f257717d8e3903b5fefb8f659de6d65a840ad1d0e7') {
+              throw 'Unexpected Zig checksum.'
+          }
+          & "$env:SystemRoot\System32\tar.exe" -xf $archive -C $env:RUNNER_TEMP
+          if ($LASTEXITCODE -ne 0) { throw 'Compiler extraction failed.' }
+          $dir = Join-Path $env:RUNNER_TEMP $toolchain
+          if ((& "$dir\zig.exe" version) -ne '0.14.1') { throw 'Unexpected compiler version.' }
+          $dir >> $env:GITHUB_PATH
+          'CC=zig cc -target aarch64-windows-gnu' >> $env:GITHUB_ENV
+          'CXX=zig c++ -target aarch64-windows-gnu' >> $env:GITHUB_ENV
+          'CGO_CFLAGS=-O2 -g0' >> $env:GITHUB_ENV
+          'CGO_LDFLAGS=-O2 -g0' >> $env:GITHUB_ENV
+          'GOMAXPROCS=2' >> $env:GITHUB_ENV
       - name: Check native Lite, SQLite and receiver identity across two launches
         shell: bash
         env:
@@ -183,6 +210,36 @@ jobs:
           go build -mod=readonly -trimpath -buildvcs=true -ldflags='-s -w' -o "$app" .
           go build -mod=readonly -trimpath -buildvcs=true -ldflags='-s -w' -o "$observer" ./cmd/soc-observe
           node tests/agentlab/desktop.mjs "$app"
+      - name: Check the Windows ARM64 source build and its first investigation
+        if: matrix.target == 'windows-arm64'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Get-ExecutableMachine([string] $Path) {
+              $inputFile = [IO.BinaryReader]::new([IO.File]::OpenRead($Path))
+              try {
+                  $inputFile.BaseStream.Position = 60
+                  $inputFile.BaseStream.Position = $inputFile.ReadUInt32()
+                  if ($inputFile.ReadUInt32() -ne 0x4550) { throw 'Expected PE signature.' }
+                  return $inputFile.ReadUInt16()
+              } finally { $inputFile.Dispose() }
+          }
+          $app = (Resolve-Path 'bin/bluesoc.exe').Path
+          if ((Get-ExecutableMachine $app) -ne 0xaa64) { throw 'Expected ARM64 Lite.' }
+          $browsers = @(
+              "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+              "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe"
+              "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
+          )
+          $installed = @($browsers | Where-Object { Test-Path -LiteralPath $_ })
+          if (!$installed.Count) { throw 'Expected a browser on the runner.' }
+          $native = @($installed | Where-Object { (Get-ExecutableMachine $_) -eq 0xaa64 })
+          $env:BROWSER_PATH = if ($native.Count) { $native[0] } else { $installed[0] }
+          Write-Host ('Native ARM64 Lite. Browser PE machine 0x{0:x}.' -f (Get-ExecutableMachine $env:BROWSER_PATH))
+          node tests/browser/static-demo.mjs chromium
+          if ($LASTEXITCODE -ne 0) { throw 'Static demo failed.' }
+          node tests/browser/first-run.mjs $app chromium
+          if ($LASTEXITCODE -ne 0) { throw 'Lite browser journey failed.' }
       - name: Package, extract and start the two native Mac builds
         if: github.event_name == 'workflow_dispatch' && runner.os == 'macOS'
         env:

@@ -3,6 +3,7 @@ package app
 import (
 	"bluesoc/internal/privatefs"
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -79,12 +80,22 @@ func snapshotFile(ctx context.Context, src *sql.DB, dest string) error {
 	if err = os.MkdirAll(parent, 0700); err != nil {
 		return err
 	}
-	dir, err := os.MkdirTemp(parent, ".bluesoc-snapshot-")
-	if err != nil {
+	// Reserve both names with explicit ownership at creation. Windows can
+	// otherwise assign the token's default group to a SQLite-created file,
+	// which a subsequent private-home launch must refuse.
+	dir := filepath.Join(parent, ".bluesoc-snapshot-"+rand.Text())
+	if err := privatefs.Mkdir(dir); err != nil {
 		return err
 	}
 	defer os.RemoveAll(dir)
 	tmp := filepath.Join(dir, "stage.db")
+	stage, err := privatefs.OpenNew(tmp)
+	if err != nil {
+		return err
+	}
+	if err := stage.Close(); err != nil {
+		return err
+	}
 	if err = copyPages(ctx, src, tmp); err != nil {
 		return fmt.Errorf("SQLite snapshot: %w", err)
 	}

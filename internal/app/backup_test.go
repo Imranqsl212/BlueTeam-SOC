@@ -6,9 +6,12 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
+
+	"bluesoc/internal/privatefs"
 )
 
 func snapshotFixture(t *testing.T, path string) *Store {
@@ -85,8 +88,11 @@ func TestBackupRestore(t *testing.T) {
 		t.Fatal("overwriting restore allowed", err)
 	}
 	for _, p := range []string{backup, target} {
+		if err := privatefs.CheckFile(p); err != nil {
+			t.Fatal("a published copy lost its private file owner or mode", err)
+		}
 		fi, err := os.Stat(p)
-		if err != nil || fi.Mode().Perm() != 0600 {
+		if err != nil || runtime.GOOS != "windows" && fi.Mode().Perm() != 0600 {
 			t.Fatal("expect private file", fi, err)
 		}
 	}

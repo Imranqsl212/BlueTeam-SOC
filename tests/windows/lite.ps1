@@ -221,7 +221,7 @@ try {
     Assert-True ($Capture.Launch -and ($Online -or $Capture.Downloads -eq 1)) 'Expected one install and launch.'
     Write-Host "Verified installer, refusal and one-command launch. Online = $Online"
 
-    Test-Private "$Root\data\evidence.db" $false
+    Test-Private "$Root\data\evidence.db" $true
     Invoke-Session $Capture.Launch {
         Invoke-Cli 'start -home data' 2 'cannot lock private home'
         Test-Private "$Root\data" $true
@@ -245,7 +245,7 @@ try {
         Assert-True ($Replay.pass -and ($Replay.matches -join ',') -eq 'e06') 'Stored rule changed after draft.'
         $null = Invoke-Local PATCH "/api/v1/cases/$($Case.id)" @{version=$Case.version; note=$Note}
     }
-    Test-Private "$Root\data\evidence.db" $false
+    Test-Private "$Root\data\evidence.db" $true
     Invoke-Session $Capture.Launch { Test-Saved }
     $Listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
     try {
@@ -258,7 +258,7 @@ try {
     Write-Host 'Verified Lite permissions, ports, home lock, UI, sample, regression and restart.'
 
     Invoke-Cli 'backup -db data/evidence.db -file data/backup.db' 0
-    Test-Private "$Root\data\backup.db" $false
+    Test-Private "$Root\data\backup.db" $true
     $Backup = Get-Digest "$Root\data\backup.db"
     Invoke-Cli 'backup -db data/evidence.db -file data/backup.db' 2 'already exists'
     $Original = Get-Digest "$Root\data\evidence.db"

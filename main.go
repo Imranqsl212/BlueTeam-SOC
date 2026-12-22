@@ -223,6 +223,11 @@ func run() int {
 			return 0
 		}
 	}
+	if guided {
+		if err := prepareLiteDatabase(*db); err != nil {
+			return fail(fmt.Errorf("cannot prepare private Lite evidence: %w", err))
+		}
+	}
 	// Hold the shared registry lease until every management and receiver
 	// handler has finished, including requests cancelled during shutdown.
 	s, err := app.Open(*db, app.Seed{Data: data, A: a, B: b}, cmd != "serve" && cmd != "retention" && (cmd != "sync" || !*apply))

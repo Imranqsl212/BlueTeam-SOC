@@ -49,3 +49,20 @@ func liteHome(home string, receiver *fleetOptions) (string, error) {
 	}
 	return db, nil
 }
+
+// A guided launch already holds the home lock. Claim any new database with
+// the same owner policy as the home itself, before SQLite writes its header.
+// Reopening existing evidence must never repair or replace a foreign file.
+func prepareLiteDatabase(path string) error {
+	if _, err := os.Lstat(path); !os.IsNotExist(err) {
+		if err != nil {
+			return err
+		}
+		return privatefs.CheckDatabaseFile(path)
+	}
+	f, err := privatefs.OpenNew(path)
+	if err != nil {
+		return err
+	}
+	return f.Close()
+}

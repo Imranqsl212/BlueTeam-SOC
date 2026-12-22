@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"bluesoc/internal/privatefs"
 )
 
 func TestPrivateLiteHome(t *testing.T) {
@@ -53,5 +55,32 @@ func TestGuidedHomeExclusiveUntilClose(t *testing.T) {
 	b.Close()
 	if _, err = os.Stat(db); !os.IsNotExist(err) {
 		t.Fatal("lock opened the database")
+	}
+}
+
+func TestGuidedDatabaseReopensWithTheSameOwner(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "Lite state #1")
+	db, err := liteHome(home, &fleetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := prepareLiteDatabase(db); err != nil {
+		t.Fatal(err)
+	}
+	if err := privatefs.CheckFile(db); err != nil {
+		t.Fatal("new evidence file did not use private creation", err)
+	}
+	if err := os.WriteFile(db, []byte("unchanged"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	again, err := liteHome(home, &fleetOptions{})
+	if err != nil || again != db {
+		t.Fatal("owner check failed on restart", err)
+	}
+	if err := prepareLiteDatabase(again); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(db); err != nil || string(got) != "unchanged" {
+		t.Fatal("reopening changed the data", err)
 	}
 }

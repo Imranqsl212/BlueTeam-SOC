@@ -320,3 +320,59 @@ test('recovery prefers the durable latest marker over backup timestamps', () => 
   assert.equal(readFileSync(archive, 'utf8'), 'latest-logical-candidate\n')
   assert.equal(readFileSync(checksum, 'utf8'), `${expected.digest}  ${relativeArchive}\n`)
 })
+
+test('two builds omit account names, host IDs, local timestamps and extended headers', () => {
+  const root = mkdtempSync(path.join(scratch, 'portable-'))
+  writeSyntheticPackageRoot(root)
+  function build() {
+    const env = { ...process.env }
+    delete env.BLUE_SOC_PACKAGE_REVISION
+    const run = spawnSync(process.execPath, [path.join(repository, 'ops/local/package.mjs')], {
+      cwd: root,
+      env,
+      encoding: 'utf8',
+      timeout: 15_000,
+    })
+    assert.equal(run.status, 0, run.stderr)
+    const dist = path.join(root, 'release')
+    const files = readdirSync(dist).filter((name) => name.endsWith('.tar.gz'))
+    assert.equal(files.length, 1)
+    return path.join(dist, files[0])
+  }
+  const archive = build()
+  const inspect = spawnSync(
+    'python3',
+    [
+      '-I',
+      '-B',
+      '-c',
+      `import sys,tarfile
+with tarfile.open(sys.argv[1]) as t:
+    assert t.getnames() == sys.argv[2:]
+    for member in t:
+        assert member.isfile() and not member.pax_headers
+        assert (member.uid, member.gid, member.uname, member.gname, member.mtime) == (0,0,'','',0)
+        assert member.mode == (0o755 if member.name.startswith('bin/') else 0o644)
+        assert t.extractfile(member).read() == open(member.name,'rb').read()`,
+      archive,
+      ...packageFiles,
+    ],
+    { cwd: root, encoding: 'utf8', timeout: 15_000 },
+  )
+  assert.equal(inspect.status, 0, 'archive metadata or contents differ from the portable format')
+  const before = readFileSync(archive)
+  utimesSync(path.join(root, 'RUN.md'), 946684800, 946684800)
+  assert.deepEqual(readFileSync(build()), before)
+})
+
+test('a package cannot claim an unverified source revision', () => {
+  const root = mkdtempSync(path.join(scratch, 'unverified-'))
+  writeSyntheticPackageRoot(root)
+  const r = spawnSync(process.execPath, [path.join(repository, 'ops/local/package.mjs')], {
+    cwd: root,
+    env: { ...process.env, BLUE_SOC_PACKAGE_REVISION: 'a'.repeat(40) },
+    encoding: 'utf8',
+    timeout: 15_000,
+  })
+  assert.notEqual(r.status, 0)
+})

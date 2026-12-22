@@ -292,6 +292,59 @@ function preservePreviousPair(digest) {
   }
 }
 
+// Build headers from the member allowlist. Copying metadata from disk would
+// publish the builder's user name, group, timestamps and possibly xattrs.
+const ARCHIVE_SCRIPT = String.raw`
+import gzip
+import io
+import os
+import stat
+import sys
+import tarfile
+
+output, revision, *files = sys.argv[1:]
+def member(name, size):
+    info = tarfile.TarInfo(name)
+    info.mode = 0o755 if name.startswith("bin/") else 0o644
+    info.size = size
+    return info
+
+with open(output, "xb") as dest:
+    with gzip.GzipFile(filename="", fileobj=dest, mode="wb", mtime=0) as compressed:
+        with tarfile.open(fileobj=compressed, mode="w", format=tarfile.USTAR_FORMAT) as archive:
+            for name in files:
+                with os.fdopen(os.open(name, os.O_RDONLY | os.O_NOFOLLOW), "rb") as src:
+                    meta = os.fstat(src.fileno())
+                    if not stat.S_ISREG(meta.st_mode) or not meta.st_size:
+                        raise ValueError("expected a nonempty regular file")
+                    archive.addfile(member(name, meta.st_size), src)
+            if revision:
+                raw = (revision + "\n").encode("ascii")
+                archive.addfile(member("SOURCE_REVISION", len(raw)), io.BytesIO(raw))
+`
+
+function checkedRevision() {
+  const revision = process.env.BLUE_SOC_PACKAGE_REVISION
+  if (revision === undefined) return ''
+  assert.match(revision, /^[0-9a-f]{40}$/u)
+  const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim()
+  assert.equal(git('rev-parse', 'HEAD'), revision, 'unexpected source revision')
+  assert.equal(git('status', '--porcelain', '--untracked-files=all').length, 0, 'expected clean sources')
+  for (const name of files.filter((entry) => entry.startsWith('bin/'))) {
+    const info = JSON.parse(execFileSync('go', ['version', '-m', '-json', name], { encoding: 'utf8' }))
+    const settings = Object.fromEntries(info.Settings.map(({ Key, Value }) => [Key, Value]))
+    assert.equal(settings['vcs.revision'], revision)
+    assert.equal(settings['vcs.modified'], 'false')
+    assert.equal(settings['-trimpath'], 'true')
+    assert.equal(settings.GOOS + '-' + settings.GOARCH, target)
+    assert.equal(
+      info.Path,
+      name === 'bin/bluesoc' ? info.Main.Path : info.Main.Path + '/cmd/soc-observe',
+    )
+  }
+  return revision
+}
+
 const releaseLock = await acquirePackageLock()
 let staging
 let cleanupStaging = true
@@ -305,8 +358,10 @@ try {
   staging = mkdtempSync(path.join('release', '.blue-soc-package-'))
   const stagedArchive = path.join(staging, path.basename(archive))
   const stagedChecksum = stagedArchive + '.sha256'
-  tar(['-czf', stagedArchive, ...files])
-  assert.deepEqual(tar(['-tzf', stagedArchive]).trim().split('\n').sort(), files.toSorted())
+  const revision = checkedRevision()
+  execFileSync('python3', ['-I', '-B', '-c', ARCHIVE_SCRIPT, stagedArchive, revision, ...files])
+  const expected = revision ? [...files, 'SOURCE_REVISION'] : files
+  assert.deepEqual(tar(['-tzf', stagedArchive]).trim().split('\n').sort(), expected.toSorted())
   const digest = createHash('sha256').update(readFileSync(stagedArchive)).digest('hex')
   writeFileSync(stagedChecksum, digest + '  ' + archive + '\n', { mode: 0o600 })
   syncPath(stagedArchive)

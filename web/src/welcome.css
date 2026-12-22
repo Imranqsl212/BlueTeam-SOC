@@ -148,3 +148,8 @@
     margin-top: 14px;
   }
 }
+.bs-more summary {
+  padding: 10px 0;
+  cursor: pointer;
+  color: var(--accent);
+}

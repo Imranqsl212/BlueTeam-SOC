@@ -5,6 +5,7 @@ import {
   canInstall,
   changeMessage,
   confirmGrantDownload,
+  deviceObservation,
   enrollmentStage,
   formatTags,
   grantDigest,
@@ -20,7 +21,9 @@ import {
 } from './enrollment'
 import { archiveMatch, archiveName, localArchiveDigest } from './archive'
 import './connected.css'
-type Reading = Record<string, number>
+type Reading = { ts?: string; cpu_total_ticks?: number; cpu_idle_ticks?: number } & Partial<
+  Record<`${'disk' | 'memory'}_${'total' | 'available'}_bytes`, number>
+>
 type Spec = { alias: string; os: string; arch: string; profile: string; group: string; tags: string[] }
 type Device = Spec & {
   id: string
@@ -29,6 +32,8 @@ type Device = Spec & {
   version_state?: string
   version: string
   last_seen: string
+  last_event?: string
+  last_process_start?: string
   events: number
   verified_at: string
   expires_at: string
@@ -66,8 +71,14 @@ function Chart({
 }) {
   const values = rows.map((r, i) => {
     const prev = rows[i - 1]
-    const a = kind === 'cpu' ? r.cpu_total_ticks - prev?.cpu_total_ticks : r[kind + '_total_bytes']
-    const b = kind === 'cpu' ? r.cpu_idle_ticks - prev?.cpu_idle_ticks : r[kind + '_available_bytes']
+    const a =
+      kind === 'cpu'
+        ? Number(r.cpu_total_ticks) - Number(prev?.cpu_total_ticks)
+        : Number(r[`${kind}_total_bytes`])
+    const b =
+      kind === 'cpu'
+        ? Number(r.cpu_idle_ticks) - Number(prev?.cpu_idle_ticks)
+        : Number(r[`${kind}_available_bytes`])
     return a > 0 && b >= 0 && b <= a ? ((a - b) / a) * 100 : undefined
   })
   const last = values.at(-1)
@@ -93,6 +104,44 @@ function Chart({
     </div>
   )
 }
+function Observation({ device, ru }: { device: Device; ru: boolean }) {
+  const { kind, label, help, record, heartbeat, started } = deviceObservation(device, ru)
+  const time = (ts?: string) =>
+    ts ? (
+      <time dateTime={ts} title={ts}>
+        {stamp(ts)}
+      </time>
+    ) : (
+      '—'
+    )
+  return (
+    <div className="fc-observation" data-fleet-observation={kind}>
+      <strong>{label}</strong>
+      <p>{help}</p>
+      <div className="fc-data">
+        <div data-fleet-last-record="">
+          {ru ? 'Последняя запись · приём' : 'Last record · received'}
+          <b>{time(record)}</b>
+        </div>
+        <div data-fleet-heartbeat="">
+          {ru ? 'Сигнал агента · устройство' : 'Heartbeat · device time'}
+          <b>{time(heartbeat)}</b>
+        </div>
+        <div data-fleet-started="">
+          {ru ? 'Запуск процесса · устройство' : 'Process start · device time'}
+          <b>
+            {device.last_process_start === undefined
+              ? ru
+                ? 'Нет данных'
+                : 'Unavailable'
+              : time(started)}
+          </b>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function Labels({
   device,
   setInvalid,
@@ -540,13 +589,39 @@ function Commands({
   )
 }
 
+function ReceiverNote({ origin, ru }: { origin?: string; ru: boolean }) {
+  if (!origin)
+    return (
+      <p role="note">
+        {ru
+          ? 'Адрес приёмника пока неизвестен. Проверьте его перед подключением.'
+          : 'Receiver address unavailable. Confirm it before connecting.'}
+      </p>
+    )
+  const local = /^https:\/\/(?:127\.\d+\.\d+\.\d+|\[::1\]|localhost\.?)(?::\d+)?\/?$/i.test(origin)
+  return (
+    <p role="note">
+      {ru ? 'Приёмник' : 'Receiver'} · <code>{origin}</code>{' '}
+      {local
+        ? ru
+          ? 'Этот адрес доступен только на той же машине или через изолированный канал. Для удалённого сервера задайте доступный частный адрес приёмника.'
+          : 'Loopback requires the same host or an isolated transport. Use a reachable private receiver address for a remote server.'
+        : ru
+          ? 'Проверьте частный маршрут с сервера и соответствие имени в сертификате.'
+          : 'Check the private route from the server and the name on the receiver certificate.'}
+    </p>
+  )
+}
+
 function Enroll({
+  origin,
   ru,
   close,
   revoke,
   live,
 }: {
   live: () => void
+  origin?: string
   ru: boolean
   close: () => void
   revoke: () => void
@@ -723,6 +798,7 @@ function Enroll({
                 <input
                   required
                   name="alias"
+                  onChange={() => approve(false)}
                   pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,62}"
                   placeholder="edge-01"
                 />
@@ -835,6 +911,25 @@ function Enroll({
                 ? 'От 1 до 64 МиБ, по умолчанию 8. Лимит сохраняется при регистрации. Заполненная очередь приостанавливает сбор, возможны пропуски. Локальные записи без срока давности. Подтверждённые записи удаляются при следующем добавлении. На сервере нет автоудаления. Очистка истории Team сохраняет события.'
                 : 'Choose 1–64 MiB at enrollment. The default is 8. A full queue pauses sampling, so events can be missed. Local records have no time limit. The next append removes acknowledged rows. Server records do not expire automatically. Team history cleanup preserves events.'}
             </p>
+            <ReceiverNote origin={origin} ru={ru} />
+            <p>
+              {ru
+                ? 'Для подключения нужен отдельный пакет с bluesoc-setup. В установку Lite он не входит. Проверьте пакет до выдачи файла. Команда pause приостанавливает сбор и сохраняет очередь.'
+                : 'Use the separate endpoint package with bluesoc-setup. The Lite installer omits it. Verify the package before issuing a grant. The pause command stops collection and keeps queued records.'}
+            </p>
+            <details className="fc-archive">
+              <summary>
+                {ru ? 'Сборка пакета из исходников' : 'Build the endpoint package from source'}
+              </summary>
+              <p>
+                {ru
+                  ? 'На машине сборки используйте исходники той же версии и новый каталог. Проверьте требования в docs/PLATFORMS.md. Затем передайте проверенный пакет на сервер.'
+                  : 'Use the same source revision on a build machine and a new output directory. Check the prerequisites in docs/PLATFORMS.md. Transfer the verified package to the server.'}
+              </p>
+              <code>
+                node ops/agent/platform.mjs {os === 'macos' ? 'darwin' : os}-{arch} installer
+              </code>
+            </details>
             <details className="fc-archive">
               <summary>
                 {ru ? 'Сверить архив' : 'Check archive'} · {archive}
@@ -930,13 +1025,7 @@ function Enroll({
           )}
           {fresh && (
             <>
-              {(grant.origin.startsWith('https://127.') || grant.origin.startsWith('https://[::1]')) && (
-                <p role="note">
-                  {ru
-                    ? 'Этот адрес доступен только на той же машине или через изолированный канал. Для удалённого сервера задайте доступный адрес приёмника.'
-                    : 'Loopback requires the same host or an isolated transport. Use a reachable receiver address for a remote server.'}
-                </p>
-              )}
+              <ReceiverNote origin={grant.origin} ru={ru} />
               <p>
                 {grant.alias} · {grant.os} / {grant.arch} · {grant.profile} ·{' '}
                 {ru ? 'Срок действия до' : 'Expires'} {stamp(grant.expires_at)}
@@ -1153,6 +1242,7 @@ export function ConnectedFleet({
       {error && <p role="alert">{error}</p>}
       {adding && (
         <Enroll
+          origin={data?.origin}
           live={live}
           ru={ru}
           close={() => {
@@ -1195,7 +1285,7 @@ export function ConnectedFleet({
               [ru ? 'На связи' : 'Online', devices.filter((d) => d.status === 'online').length],
               [ru ? 'Нет связи' : 'Offline', devices.filter((d) => d.status === 'offline').length],
               [ru ? 'Отозвано' : 'Revoked', devices.filter((d) => d.revoked).length],
-              [ru ? 'Получено событий' : 'Events received', devices.reduce((n, d) => n + d.events, 0)],
+              [ru ? 'Принято записей' : 'Records received', devices.reduce((n, d) => n + d.events, 0)],
             ].map(([name, n]) => (
               <div key={name}>
                 <span>{name}</span>
@@ -1260,7 +1350,7 @@ export function ConnectedFleet({
                   )}
                 </div>
                 <div>
-                  {ru ? 'События' : 'Events'}
+                  {ru ? 'Все записи' : 'All records'}
                   <b>{d.events}</b>
                 </div>
                 <div>
@@ -1278,6 +1368,7 @@ export function ConnectedFleet({
                   <b>{d.risk} / 100</b>
                 </div>
               </div>
+              <Observation device={d} ru={ru} />
               {d.readings.length > 0 &&
                 d.readings.some(
                   (r) => r.cpu_total_ticks || r.memory_total_bytes || r.disk_total_bytes,

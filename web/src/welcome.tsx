@@ -25,6 +25,8 @@ export function Welcome({ state, ru, language, enter, upload }: Props) {
   const t = (en: string, local: string) => (ru ? local : en)
   const spaces = state.workspaces.filter((id) => id !== 'demo-third-export')
   const receiver = state.fleet_workspace
+  const receiverFlags =
+    ' -port 0 -fleet-listen 192.168.1.10:9443 -fleet-host soc.internal -fleet-workspace fleet-office'
   return (
     <section className="bs-start" aria-labelledby="welcome">
       <div className="bs-intro">
@@ -129,7 +131,10 @@ export function Welcome({ state, ru, language, enter, upload }: Props) {
         </form>
       )}
       <div className="bs-more">
-        <button onClick={() => (receiver ? enter(receiver) : choose(panel === 'fleet' ? '' : 'fleet'))}>
+        <button
+          aria-expanded={receiver ? undefined : panel === 'fleet'}
+          onClick={() => (receiver ? enter(receiver) : choose(panel === 'fleet' ? '' : 'fleet'))}
+        >
           <Server size={19} />
           {t('Connect a server', 'Подключить сервер')}
           <ArrowRight size={16} />
@@ -139,18 +144,37 @@ export function Welcome({ state, ru, language, enter, upload }: Props) {
             <h2>{t('Enable the receiver', 'Включить приёмник')}</h2>
             <p>
               {t(
-                'Stop Lite with Ctrl+C. Restart with the same home, the private IP of this machine and a DNS name that resolves to it on the server. Replace the example values.',
-                'Остановите Lite сочетанием Ctrl+C. Укажите тот же каталог, частный IP этой машины и DNS-имя, доступное с сервера. Замените значения в примере.',
+                'The receiver is off. Stop Lite with Ctrl+C. Restart with the same -home directory to keep your workspaces. Replace the example IP with a private address on this machine and soc.internal with a name or IP that reaches it from your server.',
+                'Приёмник выключен. Остановите Lite сочетанием Ctrl+C. Для доступа к прежним данным сохраните каталог -home. Вместо IP в примере укажите частный адрес этой машины, а вместо soc.internal — имя или IP, доступные с вашего сервера.',
               )}
             </p>
-            <code>
-              ./bluesoc start -home ./private -fleet-listen 192.168.1.10:9443 -fleet-host soc.internal
-              -fleet-workspace fleet-office
-            </code>
+            <details>
+              <summary>
+                {t('macOS or Linux installer', 'Установка одной командой на macOS или Linux')}
+              </summary>
+              <code>
+                {'"$HOME/.blue-soc/app/bin/bluesoc" start -home "$HOME/.blue-soc/data"' + receiverFlags}
+              </code>
+            </details>
+            <details>
+              <summary>
+                {t('Windows x64 installer · PowerShell', 'Установка на Windows x64 · PowerShell')}
+              </summary>
+              <code>
+                {String.raw`& "$env:LOCALAPPDATA\BlueSOC-Lite\app\bluesoc.exe" start -home "$env:LOCALAPPDATA\BlueSOC-Lite\data"` +
+                  receiverFlags}
+              </code>
+            </details>
+            <details>
+              <summary>
+                {t('Unpacked macOS or Linux archive', 'Распакованный архив для macOS или Linux')}
+              </summary>
+              <code>{'./bin/bluesoc start -home ./private' + receiverFlags}</code>
+            </details>
             <p>
               {t(
-                'Only the TLS receiver needs to be reachable. The console stays on loopback. Confirm private routing, firewall access and synchronized clocks. Reopen this page and choose Connect a server.',
-                'С сервера нужен доступ только к приёмнику TLS. Консоль останется на локальном адресе. Проверьте маршрут, доступ через межсетевой экран и синхронизацию времени. Снова откройте эту страницу и выберите «Подключить сервер».',
+                'Keep the console on loopback. Only the TLS receiver needs a private route from the server. Check the certificate name and clocks. Open the newly printed local URL and choose Connect a server.',
+                'Оставьте консоль на локальном адресе. С сервера по частной сети нужен доступ только к приёмнику TLS. Проверьте имя в сертификате и часы. Откройте новый адрес из терминала и выберите «Подключить сервер».',
               )}
             </p>
           </section>

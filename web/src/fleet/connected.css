@@ -230,3 +230,11 @@
 .fc-capacity [aria-invalid='true'] {
   border-color: var(--danger);
 }
+.fc-observation {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.fc-observation p {
+  line-height: 1.5;
+  margin: 4px 0 12px;
+}

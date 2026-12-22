@@ -2,6 +2,8 @@
 
 For the owner's private evaluation with synthetic data and authorized test machines only. This preview is unsigned. License approval and Rust attribution confirmation are pending. Do not redistribute it. The Russian guide is `RUN.ru.md` in this folder.
 
+**Check which package you have.** These commands use the private ARM64 preview. Its Linux bundle contains `bin/bluesoc-agent` and `bin/bluesoc-endpoint`. The public Lite installer supplies the console separately. For public Lite, keep the installed data directory shown under **Connect a server**. Prepare the matching endpoint package from the same source revision as described in `docs/PLATFORMS.md`. Use its `bluesoc-setup` instructions in `docs/endpoint-install.md` instead of the private bundle paths below.
+
 ## Start locally
 
 Compare the archive's SHA-256 with a trusted copy supplied separately before extracting it. Open a terminal in `blue-soc-lite-darwin-arm64` on Apple silicon or `blue-soc-lite-linux-arm64` on Linux ARM64. Run the matching check and stop if any file fails.

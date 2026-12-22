@@ -29,6 +29,16 @@ func openSource(path string) (*os.File, error) {
 		!filepath.IsLocal(name[3:]) || strings.Contains(name[3:], ":") {
 		return nil, ErrSourceType
 	}
+	// On recent Windows releases IsLocal may allow a DOS device name
+	// followed by an extension. Match the private state path policy, even
+	// when that name is an intermediate directory or the file is absent.
+	for _, part := range strings.Split(name[3:], `\`) {
+		stem, _, _ := strings.Cut(part, ".")
+		stem = strings.TrimRight(stem, " ")
+		if stem != "" && !filepath.IsLocal(stem) {
+			return nil, ErrSourceType
+		}
+	}
 	drive, err := win32.UTF16PtrFromString(name[:3])
 	if err != nil || win32.GetDriveType(drive) != win32.DRIVE_FIXED {
 		return nil, ErrSourceType

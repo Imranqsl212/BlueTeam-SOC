@@ -15,12 +15,30 @@ func TestWindowsSourceRefusesAmbiguousNames(t *testing.T) {
 	if err := os.WriteFile(path, []byte("{}\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	for _, candidate := range []string{
-		filepath.Join(dir, "NUL.txt"), path + ":extra", path + ".", path + " ",
+	for index, candidate := range []string{
+		filepath.Join(dir, "NUL.txt"), filepath.Join(dir, "aux.log.old"), filepath.Join(dir, "COM1 .txt"),
+		filepath.Join(dir, "nul.csv", "child.jsonl"), path + ":extra", path + ".", path + " ",
 		`\\?\` + path, `\\.\` + path,
 	} {
 		if _, err := ReadTail(candidate, ""); !errors.Is(err, ErrSourceType) {
-			t.Fatalf("expected a local regular source error, got %v", err)
+			t.Fatalf("case %d: expected a local regular source error, got %v", index, err)
+		}
+	}
+}
+
+func TestWindowsSourceAcceptsOrdinaryNames(t *testing.T) {
+	dir := t.TempDir()
+	for _, leaf := range []string{"nul-events.jsonl", ".sample", "monitor.aux.jsonl"} {
+		path := filepath.Join(dir, leaf)
+		if err := os.WriteFile(path, []byte("{}\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		src, err := OpenLocalSource(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := src.Close(); err != nil {
+			t.Fatal(err)
 		}
 	}
 }

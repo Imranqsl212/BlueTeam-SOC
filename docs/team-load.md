@@ -257,3 +257,13 @@ The first two failures preceded delivery. Their causes remain unresolved. The la
 ## Boundaries at 100,000
 
 Independent Lite installations have no shared Team service in this exercise. The [capacity profiles](../tests/capacity/profiles.yaml) distinguish 100,000 registered accounts, 100,000 concurrent sessions and 100,000 devices. None was exercised. The separate capacity runner retains its restrictions and `official_team_profile` remains `NOT_RUN`. Measurements from independent runs cannot be combined into a larger capacity claim.
+
+## Process replay diagnostic
+
+Run this optional check with the same isolated PostgreSQL prerequisites. It creates a new private cluster and uses loopback mTLS and two live analyst subscriptions. It generates synthetic process records only.
+
+```sh
+BLUE_SOC_TEAMLOAD_PROCESSES=1 go test -tags capacity -count=1 -timeout=70s -v -run '^TestTeamProcessReplay$' ./tests/teamload
+```
+
+Four enrolled devices each send one parent and 127 children, with both start and exit records. Delivering launch 6 late corrects an apparent novelty at launch 14. A second delayed start and exit arrive after the parent has exited. The check verifies per-device risk before and after correction, exact source bytes and parent links, journal and projection order, both original streams, receiver restart and idempotent retries. Its 1,024 rows and 2,048 frames have separate expectations. The network and soak acceptance profiles remain unchanged.

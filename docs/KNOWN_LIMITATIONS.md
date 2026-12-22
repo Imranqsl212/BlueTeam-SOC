@@ -6,8 +6,8 @@ This document describes the current source tree. Consult the [dated verification
 
 - The current tree is a development preview. Required release gates are unresolved until they are rerun against an exact candidate archive.
 - The [Lite preview](lite-preview.md) has a detached signature over the checksum list. The executables lack publisher code signing and Apple notarization. Verify the one-time public key against a trusted repository copy.
-- GitHub Actions are definitions only until a hosted run is linked to dated evidence. Nothing in this repository publishes on an ordinary push.
-- Each Team Fleet exercise uses two network-isolated Linux guests, two server processes, a temporary PostgreSQL instance and two analyst browser sessions on one host. ARM64 and translated x86-64 exercised delivery and recovery. Physical hosts, wide networks and native x86-64 remain separate checks.
+- The [native checks](PLATFORMS.md) include hosted runs. The build workflows have read-only repository access. They do not publish a release.
+- The paired Team Fleet exercise uses two network-isolated Linux guests, two server processes, a temporary PostgreSQL instance and two analyst browser sessions on one host. ARM64 and translated x86-64 exercised delivery and recovery. Two physical endpoints, wide-area delivery and the complete two-device exercise on native Linux x64 remain separate checks.
 
 ## Endpoint and fleet
 
@@ -28,7 +28,7 @@ This document describes the current source tree. Consult the [dated verification
 ## Detection and investigation
 
 - Sigma support is an explicit subset documented in [the detection matrix](../internal/detect/MATRIX.md). Unsupported constructs are errors; this is not full Sigma conformance.
-- In a synthetic Lite Fleet check, a late process record could leave an obsolete novelty alert open. Recheck the underlying event order before relying on that alert or its review score. The local eight-event demo uses a fixed input.
+- RC2 recalculates the affected novelty alerts and review score when a late process record changes the order. The [paired Fleet exercise](PLATFORMS.md) covers a bounded sequence. Review the underlying events when deciding which activity was first. Case history can retain a decision on a withdrawn alert.
 - The eight-event case, replay, comparison, and portable regression workflow are implemented, but candidate-wide renamed-device, shuffled-arrival and recovery checks must be rerun after changes. The current archive rehearsal result belongs in dated release evidence rather than this general limitation list.
 - Search is deliberately bounded. Results expose scope and truncation, but scheduled hunts, large distributed indexes, and ClickHouse or JetStream are not included.
 

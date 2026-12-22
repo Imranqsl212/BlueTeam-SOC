@@ -4,7 +4,9 @@ A database backup contains **all workspaces and unsanitized evidence**, includin
 
 ## Create a backup
 
-From the checkout with a built binary and an initialized database, choose a new backup name each time.
+For a [Lite installation](lite-preview.md#keep-your-evidence-through-an-update), the database is `~/.blue-soc/data/evidence.db` on macOS and Linux or `%LOCALAPPDATA%\BlueSOC-Lite\data\evidence.db` on [Windows x64](../ops/windows/RUN.md). If Fleet is enabled, also preserve the matching `receiver` directory and original launch settings while Lite is stopped. A database backup alone cannot recover device enrollment.
+
+The following examples use a source checkout with a built binary and an initialized demo database. Choose a new backup name each time.
 
 ```sh
 bin/bluesoc backup -db .data/lite.db -file .data/backups/snapshot-01.db
@@ -26,7 +28,7 @@ For the seeded demo, check that the returned event ID is `e06` and the host is `
 ## Guarantees and limits
 
 - Restore supports Lite schemas 1, 2 and 3. Older schemas migrate to 3 on the staged copy. The input file stays at its original version. Backup expects the current schema.
-- Both operations stage in a private temporary directory beside the destination, verify the copy, set file permissions to `0600`, sync it and publish by hard link. Existing files, symlinks and SQLite sidecars at the target are refused. Choose another filename if the target is occupied. A filesystem without hard links cannot complete publication.
+- Both operations stage in a private temporary directory beside the destination, verify the copy, sync it and publish by hard link. The staged file uses mode `0600` on macOS and Linux. Windows creates it with a protected access control list for the current user. Existing files, symlinks and SQLite sidecars at the target are refused. Choose another filename if the target is occupied. A filesystem without hard links cannot complete publication.
 - Checks include SQLite integrity and foreign keys, required tables, record JSON, event identities, UTC event times and SHA-256 digests of original records. These checks detect some corruption. They cannot establish who supplied a database or validate every analyst decision. Never use restore to open an untrusted file.
 - A forced interruption can leave a private `.bluesoc-snapshot-*` directory. Treat it as sensitive and recover only from a successfully published file. Disk failure and power loss were outside the local tests.
 

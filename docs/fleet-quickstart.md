@@ -27,17 +27,22 @@ These examples keep the default workspace `fleet-main`. The console gets a free 
 
 ## Prepare the endpoint before issuing a grant
 
-Obtain a verified agent package matching the server OS, CPU and Lite source revision. For the original [Lite preview](lite-preview.md), use the source revision listed with the package checksums. A maintainer can build the agent from that checkout on a separate machine. Prepare Go modules, Node.js and the [Rust musl target](PLATFORMS.md#reproduce-the-outstanding-native-checks) first. For Linux x64, run this command from the repository root. Choose a new output directory named `installer`.
+Obtain a verified agent package matching the server OS, CPU and Lite source revision. For RC2, verify the [matching source archive](https://github.com/Imranqsl212/BlueTeam-SOC/releases/download/v0.2.0-rc.2/blue-soc-source.tar.gz) against the [signed checksums](lite-preview.md#verify-the-files). Extract it on a separate build machine. Use Go, Node.js and Rust with rustup. The [build checks](../.github/workflows/agents.yml) pin the tested versions. In the directory containing `go.mod`, prepare the dependencies while online. The last command builds the Linux x64 package offline in a new directory named `installer`.
 
 ```sh
+go mod download
+go mod verify
+rustup target add x86_64-unknown-linux-musl
 node ops/agent/platform.mjs linux-amd64 installer
 ```
 
-Use `linux-arm64` for ARM64. Transfer the output privately to an ordinary account on the server. Verify `SHA256SUMS` against a trusted copy obtained separately, then run `sha256sum -c SHA256SUMS` inside the package directory. Stop on any error. Keep platform protections enabled.
+For ARM64, substitute `aarch64-unknown-linux-musl` and `linux-arm64`. If you need a single archive for the wizard, use Python 3.11 or later and run `python3 -I -B ops/agent/archive.py linux-amd64 installer .` with the matching target. Keep the printed digest for verification.
+
+Transfer the output privately to an ordinary account on the server. Verify `SHA256SUMS` against a trusted copy obtained separately, then run `sha256sum -c SHA256SUMS` inside the package directory. Stop on any error. Keep platform protections enabled.
 
 ## Enroll and confirm delivery
 
-1. Open the newly printed local console URL. Choose **Connect a server → Add server**. Confirm the receiver address, platform, a unique alias and **minimal**. Review the scope and grant authorization.
+1. Open the newly printed local console URL. Choose **Connect a server → Add server**. From the sample case, select **Fleet** and open the receiver workspace first. Confirm the receiver address, platform, a unique alias and **minimal**. Review the scope and grant authorization.
 2. Choose **Create single-use grant → Download grant**. Transfer the file privately within ten minutes. Keep it out of chat, screenshots and logs.
 3. On Linux follow the [installer steps](endpoint-install.md) in order. `check` verifies TLS. `enroll` registers the device and sends identity information. Delete all grant copies after success. `verify` sends a test and queued records. Review `run -dry-run` before explicitly starting `run`.
 4. Confirm the device and a fresh `endpoint_health` record in **Live monitor**. Minimal sends identity and health without a process list. Registration and verification can increase the record count before a heartbeat. Under an approved process profile, `process_observed` means already visible. Look for `process_start` to confirm a new start.

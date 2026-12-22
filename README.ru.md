@@ -1,6 +1,6 @@
 # Blue SOC
 
-[English README](README.md) · [Демо в браузере](https://imranqsl212.github.io/BlueTeam-SOC/) · [Скачать Lite](https://github.com/Imranqsl212/BlueTeam-SOC/releases/tag/v0.2.0-rc.1) · [Первые задачи](docs/contribute/README.md) · [Apache-2.0](LICENSE)
+[English README](README.md) · [Демо в браузере](https://imranqsl212.github.io/BlueTeam-SOC/) · [Скачать Lite](https://github.com/Imranqsl212/BlueTeam-SOC/releases/tag/v0.2.0-rc.2) · [Первые задачи](docs/contribute/README.md) · [Apache-2.0](LICENSE)
 
 **Превратите срабатывание в тест правила.** Три запуска одной программы, но только один из них начался из просмотрщика таблиц. Проверьте родительский процесс и сохраните тест, который поймает ошибку при следующей правке.
 
@@ -8,17 +8,38 @@
 
 [Попробовать без установки](https://imranqsl212.github.io/BlueTeam-SOC/) · [Снимок экрана](docs/screenshots/comparison.png) · [Видео MP4](docs/screenshots/case.mp4)
 
-В демо восемь синтетических событий. Откройте **Compare rules**, сохраните тест и проверьте, как он реагирует на ошибку. Перезагрузка страницы сбрасывает изменения.
+В демо восемь синтетических событий. Перезагрузка страницы сбрасывает изменения. Регистрация и установка не нужны.
+
+Выберите **Русский → Сравнить правила → Сохранить тест → Запустить тест**. Нажмите **Внести ошибку → Проверить черновик**. Вы увидите «Пропуск · e06». Нажмите **Вернуть правило → Запустить тест**, и тест снова пройдёт.
 
 ## Установить и запустить одной командой
 
-Предварительная сборка Lite для Apple Silicon и Linux x64 или ARM64. [Проверьте скрипт](ops/install/lite.sh) перед запуском. Он сверит SHA-256 архива и установит программу в новую папку `~/.blue-soc`. Компилятор и права администратора не нужны. После установки Lite работает без интернета и модели в режиме **No AI**.
+**Предварительная сборка Lite · RC2** работает без интернета, компилятора, прав администратора и ключа ИИ. Консоль открывается локально в режиме **No AI**. Сборщик не запускается. Для проверки используйте доверенный компьютер и учебные данные. Перед обновлением [проверьте файлы и сделайте резервную копию](docs/lite-preview.md).
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/Imranqsl212/BlueTeam-SOC/b90a12b59626ced5dac3a13a90c7e699abef2903/ops/install/lite.sh | sh -s -- --start
+### Windows x64
+
+Откройте **64-разрядный Windows PowerShell 5.1 или PowerShell 7** от обычного пользователя. Сначала прочитайте [команду](https://github.com/Imranqsl212/BlueTeam-SOC/releases/download/v0.2.0-rc.2/one-command.txt) или [установщик](https://github.com/Imranqsl212/BlueTeam-SOC/releases/download/v0.2.0-rc.2/install-windows.ps1). Команда скачивает ZIP, сверяет SHA-256, распаковывает файлы в `%LOCALAPPDATA%\BlueSOC-Lite` и открывает новое окно. Политика выполнения скриптов остаётся прежней.
+
+<details>
+<summary>Скопировать команду PowerShell</summary>
+
+```powershell
+& { $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; $Expected = '6a6d949c57d00cdb84ef9982fabb1a4bfa1551f4c233eac331d14f62e5b1edf0'; $Url = 'https://github.com/Imranqsl212/BlueTeam-SOC/releases/download/v0.2.0-rc.2/blue-soc-lite-windows-amd64.zip'; if ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64' -or ![Environment]::Is64BitProcess) { throw 'Open 64-bit PowerShell on Windows x64.' }; $Base = $env:LOCALAPPDATA; if ($Base -notmatch '^[A-Za-z]:\\' -or [IO.DriveInfo]::new([IO.Path]::GetPathRoot($Base)).DriveType -ne 'Fixed') { throw 'Use local app storage on a fixed drive.' }; $Dir = [IO.DirectoryInfo]::new($Base); while ($Dir) { if (!$Dir.Exists -or ($Dir.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Use a local folder without links.' }; $Dir = $Dir.Parent }; $Dest = Join-Path $Base 'BlueSOC-Lite'; if (Test-Path -LiteralPath $Dest) { throw 'BlueSOC-Lite already exists. Kept the app and data unchanged.' }; $Stage = New-Item -ItemType Directory -Path (Join-Path $Base ([guid]::NewGuid().ToString('N'))); try { $Zip = Join-Path $Stage.FullName 'lite.zip'; Invoke-WebRequest -UseBasicParsing -Uri $Url -OutFile $Zip -TimeoutSec 180; if ((Get-FileHash -LiteralPath $Zip -Algorithm SHA256).Hash -ne $Expected) { throw 'Archive SHA-256 mismatch. Nothing was installed.' }; $Tree = Join-Path $Stage.FullName 'install'; Expand-Archive -LiteralPath $Zip -DestinationPath $Tree; [IO.Directory]::Move($Tree, $Dest) } finally { [IO.Directory]::Delete($Stage.FullName, $true) }; Write-Host 'Installed Blue SOC Lite in LocalAppData\BlueSOC-Lite. Ctrl+C stops Lite.'; Start-Process -FilePath "$Dest\app\bluesoc.exe" -WorkingDirectory $Dest -ArgumentList 'start -home data -port 0' }
 ```
 
-Откройте напечатанный адрес `127.0.0.1`. Для остановки нажмите **Ctrl+C**, для повторного запуска выполните `~/.blue-soc/start`. Коллектор не запускается. [Проверка подписи списка файлов и удаление](docs/lite-preview.md).
+</details>
+
+Откройте напечатанный адрес `127.0.0.1`. Для остановки нажмите **Ctrl+C** в новом окне. Для повторного запуска выполните `& "$env:LOCALAPPDATA\BlueSOC-Lite\app\bluesoc.exe" start -home "$env:LOCALAPPDATA\BlueSOC-Lite\data" -port 0`. [Автономная установка, восстановление и удаление](ops/windows/RUN.md).
+
+### macOS и Linux
+
+Подходят Mac с Apple Silicon или Intel и Linux на ARM64 или x64 с glibc 2.28 или новее. [Проверьте скрипт](ops/install/lite.sh) перед запуском. Он сверит контрольную сумму и установит программу в новую папку `~/.blue-soc`.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Imranqsl212/BlueTeam-SOC/30551e583b7d5133bfc771ae8ce5340e99d1c118/ops/install/lite.sh | sh -s -- --start
+```
+
+Откройте напечатанный адрес `127.0.0.1`. Для остановки нажмите **Ctrl+C**, для повторного запуска выполните `~/.blue-soc/start`. Оба установщика отказываются перезаписывать существующие данные. Список контрольных сумм подписан. У приложений нет издательской подписи и нотариального заверения Apple.
 
 ## Запуск демо
 
@@ -42,6 +63,8 @@ make demo PORT=0
 
 ## Намеренно сломайте правило
 
+Следующие шаги выполняются в локальной консоли Lite.
+
 1. В разделе **Дела** выберите `e06` и нажмите **Исходная запись**. Найдите `LedgerExport.exe` и родительский процесс `SheetViewer.exe`.
 2. Нажмите **Сравнить правила**. Выберите `e03`, затем `e06`. Правило A проверяет имя программы экспорта. Правило B также проверяет `ParentImage`. Первые два запуска инициировал `Scheduler.exe`, поэтому осталось только третье совпадение.
 3. Нажмите **Сохранить тест**. Оставьте три отметки. Тест требует совпадения с `e06` и исключает `e03` и `e04`. Нажмите **Подтвердить и сохранить**. Закройте окно экспорта клавишей **Esc**.
@@ -54,15 +77,15 @@ make demo PORT=0
 
 ## Импорт своих данных
 
-Начните с [синтетического журнала](testdata/held-out/events.jsonl). В учебном пространстве нажмите **Импорт → Выберите файл** и укажите `testdata/held-out/events.jsonl`. Оставьте **Blue SOC JSONL** и остальные настройки по умолчанию. Нажмите **Импортировать события**. В новом пространстве откройте **Данные**. Должно быть десять принятых событий и один повтор.
+Начните с [синтетического журнала](testdata/held-out/events.jsonl). На GitHub нажмите **Download raw file**, чтобы сохранить файл JSONL. В учебном пространстве нажмите **Импорт → Выберите файл** и укажите `testdata/held-out/events.jsonl`. Оставьте **Blue SOC JSONL** и остальные настройки по умолчанию. Нажмите **Импортировать события**. В новом пространстве откройте **Данные**. Должно быть десять принятых событий и один повтор.
 
 Импортируйте только [журналы](internal/readers/README.md), с которыми вам разрешено работать. В одно пространство Lite можно импортировать до 10 000 событий объёмом до 16 МиБ из одного источника. Для журналов, в которые дописывают строки, есть [файловый коннектор](docs/connector.md).
 
 ### Подключение своего сервера
 
-Без приёмника раздел «Серверы» показывает экран подготовки. В Lite приём включается только с параметром `-fleet-listen`. Оставьте консоль на локальном адресе. В `-fleet-host` укажите доступное с сервера имя или частный IP-адрес из сертификата приёмника. См. [настройку приёмника](docs/portable.ru.md#другой-сервер-в-частной-сети).
+Без приёмника раздел «Серверы» показывает экран подготовки. В Lite приём включается только с параметром `-fleet-listen`. Оставьте консоль на локальном адресе. В `-fleet-host` укажите доступное с сервера имя или частный IP-адрес из сертификата приёмника. В пакет Lite входит приёмник. Агент нужно собрать отдельно из [исходников RC2](https://github.com/Imranqsl212/BlueTeam-SOC/releases/download/v0.2.0-rc.2/blue-soc-source.tar.gz). [Посмотрите, как сохранить каталог данных и подключить сервер](docs/fleet-quickstart.ru.md).
 
-1. В разделе [**Серверы → Добавить сервер**](docs/screenshots/enrollment.png) выберите платформу, псевдоним и профиль. Передайте одноразовое приглашение по закрытому каналу в течение десяти минут.
+1. Откройте **Серверы**. Если вы в учебном деле, нажмите **Открыть fleet-main** или выберите настроенное пространство приёмника. Нажмите [**Добавить сервер**](docs/screenshots/enrollment.png) и выберите платформу, псевдоним и профиль. Передайте одноразовое приглашение по закрытому каналу в течение десяти минут.
 2. На сервере, который вы вправе подключить, [установите и проверьте агент](docs/endpoint-install.md). Перед запуском `run` изучите вывод `run -dry-run` и согласуйте сбор. Minimal передаёт по mTLS идентификатор и состояние устройства. Standard добавляет выбранные процессы и доступные системные показатели.
 3. Остановите агент сочетанием **Ctrl+C**. Команда `pause` блокирует сбор и передачу даже после перезапуска. Перед удалением проверьте очередь, отправьте разрешённый остаток и отзовите устройство. Принятые записи останутся на сервере.
 

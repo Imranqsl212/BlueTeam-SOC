@@ -20,9 +20,10 @@ const read = (path) => readFileSync(new URL('../../' + path, import.meta.url), '
 const source = read('ops/install/lite.sh')
 const digest = (input) => createHash('sha256').update(input).digest('hex')
 const command =
-  'curl -fsSL https://raw.githubusercontent.com/Imranqsl212/BlueTeam-SOC/b90a12b59626ced5dac3a13a90c7e699abef2903/ops/install/lite.sh | sh -s -- --start'
+  'curl -fsSL https://raw.githubusercontent.com/Imranqsl212/BlueTeam-SOC/30551e583b7d5133bfc771ae8ce5340e99d1c118/ops/install/lite.sh | sh -s -- --start'
 const platforms = [
   ['Darwin', 'arm64', 'darwin-arm64'],
+  ['Darwin', 'x86_64', 'darwin-amd64'],
   ['Linux', 'aarch64', 'linux-arm64'],
   ['Linux', 'x86_64', 'linux-amd64'],
 ]
@@ -30,17 +31,24 @@ test('Each quickstart uses the reviewed installer, demo and animation', () => {
   for (const file of ['README.md', 'README.ru.md']) {
     const text = read(file)
     assert.equal(text.split(command).length, 2)
+    const snippets = [...text.matchAll(/```powershell\n([^\n]+)\n```/gu)]
+    assert.equal(snippets.length, 1)
+    const [, ps] = snippets[0]
+    assert.equal(digest(ps + '\n'), '2ce5495da13f73b5bf82763ae7ee525be764452f50521c7619279de61067f8ce')
+    assert(ps.includes('6a6d949c57d00cdb84ef9982fabb1a4bfa1551f4c233eac331d14f62e5b1edf0'))
+    assert(ps.includes('/v0.2.0-rc.2/blue-soc-lite-windows-amd64.zip'))
+    assert.doesNotMatch(ps, /\b(?:iex|Invoke-Expression|Set-ExecutionPolicy|Bypass)\b/iu)
     assert.match(text.slice(0, 1300), /https:\/\/imranqsl212\.github\.io\/BlueTeam-SOC\//)
     assert.match(text.slice(0, 1300), /docs\/screenshots\/walkthrough\.gif/)
   }
-  assert.equal(digest(source), '163223bc2c261cdf8827792f130aed5fdf4c0bc8412677df0f7d71bfbc386022')
+  assert.equal(digest(source), '615c4df8bf3d089ec0fcd423474ffbbf17c7f9d9283246cceeb25553429e1dbe')
   const hashes = [...source.matchAll(/expected=([a-f0-9]{64}) /g)].map((m) => m[1])
-  assert.equal(new Set(hashes).size, 3)
+  assert.equal(new Set(hashes).size, platforms.length)
   for (const hash of hashes) assert.ok(read('docs/lite-preview.md').includes(hash))
 })
 
 // Run the real platform dispatch and SHA check against a local synthetic tarball.
-// Substituting one pin at a time also checks that the other two cannot match.
+// Substituting one pin at a time also checks that all the other pins remain distinct.
 function sandbox(t, os, cpu) {
   const home = mkdtempSync(join(tmpdir(), 'lite home '))
   t.after(() => rmSync(home, { force: true, recursive: true }))
@@ -68,10 +76,11 @@ for (const [os, cpu, target] of platforms)
     const { home, dest, run } = sandbox(t, os, cpu)
     mkdirSync(join(home, 'bin'))
     writeFileSync(join(home, 'NOTICE'), 'Synthetic fixture')
+    writeFileSync(join(home, 'SOURCE_REVISION'), '080669dc3fc9591f64a8bee89be3b62099e86e7b\n')
     writeFileSync(join(home, 'bin/bluesoc'), '#!/bin/sh\nprintf "%s\\n" "$@"\n', { mode: 0o700 })
     const archive = join(home, 'example.tar.gz')
     assert.equal(
-      spawnSync('tar', ['-czf', archive, 'bin/bluesoc', 'NOTICE'], {
+      spawnSync('tar', ['-czf', archive, 'bin/bluesoc', 'NOTICE', 'SOURCE_REVISION'], {
         cwd: home,
         env: { ...process.env, COPYFILE_DISABLE: '1' },
       }).status,
@@ -83,13 +92,20 @@ for (const [os, cpu, target] of platforms)
     assert.notEqual(rejected.status, 0)
     assert.match(rejected.stderr, /SHA-256 mismatch/)
     assert.equal(existsSync(dest), false)
+    const wrong = run(testSource.replace('080669dc3fc9591f64a8bee89be3b62099e86e7b', '0'.repeat(40)), [
+      '--archive',
+      archive,
+    ])
+    assert.equal(wrong.status, 1)
+    assert.match(wrong.stderr, /Unexpected Lite source revision/)
+    assert(!existsSync(dest))
     const result = run(testSource, ['--start'])
     assert.equal(result.status, 0, result.stderr)
     assert.ok(result.stdout.endsWith('start\n-home\n' + dest + '/data\n-port\n0\n'))
     const request = readFileSync(join(home, 'request'), 'utf8')
     assert.ok(
       request.endsWith(
-        'https://github.com/Imranqsl212/BlueTeam-SOC/releases/download/v0.2.0-rc.1/blue-soc-lite-' +
+        'https://github.com/Imranqsl212/BlueTeam-SOC/releases/download/v0.2.0-rc.2/blue-soc-lite-' +
           target +
           '.tar.gz\n',
       ),
@@ -104,7 +120,7 @@ for (const [os, cpu, target] of platforms)
     )
   })
 test('Unsupported architectures, invalid arguments and existing links stop before download', (t) => {
-  const a = sandbox(t, 'Darwin', 'x86_64')
+  const a = sandbox(t, 'Linux', 's390x')
   assert.match(a.run(source).stderr, /No Lite preview/)
   const b = sandbox(t, 'Linux', 'x86_64')
   assert.match(b.run(source, ['--force']).stderr, /Usage/)

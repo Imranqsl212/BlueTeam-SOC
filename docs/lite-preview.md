@@ -1,56 +1,116 @@
-# Blue SOC Lite · 0.2.0-rc.1
+# Blue SOC Lite · 0.2.0-rc.2
 
-[Try one case online](https://imranqsl212.github.io/BlueTeam-SOC/) · [Download the preview](https://github.com/Imranqsl212/BlueTeam-SOC/releases/tag/v0.2.0-rc.1) · [Read the installer](../ops/install/lite.sh)
+[One-command install](../README.md#install-and-run-in-one-command) · [Download RC2](https://github.com/Imranqsl212/BlueTeam-SOC/releases/tag/v0.2.0-rc.2) · [Try the synthetic case](https://imranqsl212.github.io/BlueTeam-SOC/) · [Previous preview](https://github.com/Imranqsl212/BlueTeam-SOC/blob/f06164cb3bca98e9e0ef170ce9f27323cdc71bdd/docs/lite-preview.md)
 
-The web demo runs a single synthetic investigation in the browser. You can filter the timeline, inspect the raw events, compare rules, save a test and try a broken change. Reset or reload to clear your edits. The page has no upload, account or analytics. GitHub Pages handles the initial page request. For an offline copy, save [the HTML file](demo/index.html) and open it locally.
+Start with the eight-event demo. Compare the two rules and keep `e06`. The browser demo stores changes in memory until reset or reload. GitHub Pages serves the initial page. For an offline version, open [the HTML file](demo/index.html) on GitHub and choose **Download raw file**. Installed Lite saves evidence, notes and tests in a private local SQLite database. Anyone able to use your loopback console can read or change that evidence. Keep the console private.
 
-## Install and start Lite
+## Pick a package
 
-Use a private account on Apple Silicon or Linux x64 or ARM64 with a shell, curl, tar, gzip and sha256sum or shasum. Review the script first. This command runs code from a fixed Git commit as your user. It downloads one archive and verifies its pinned SHA-256 before extracting it. No build tools or administrator permissions are needed.
+| Your system | File in the RC2 release | First launch |
+| --- | --- | --- |
+| Windows x64 | `blue-soc-lite-windows-amd64.zip` | [PowerShell](../README.md#windows-x64) |
+| Apple Silicon | `blue-soc-lite-darwin-arm64.tar.gz` | [macOS](../README.md#macos-and-linux) |
+| Intel Mac | `blue-soc-lite-darwin-amd64.tar.gz` | [macOS](../README.md#macos-and-linux) |
+| Linux x64, glibc 2.28+ | `blue-soc-lite-linux-amd64.tar.gz` | [Linux](../README.md#macos-and-linux) |
+| Linux ARM64, glibc 2.28+ | `blue-soc-lite-linux-arm64.tar.gz` | [Linux](../README.md#macos-and-linux) |
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/Imranqsl212/BlueTeam-SOC/b90a12b59626ced5dac3a13a90c7e699abef2903/ops/install/lite.sh | sh -s -- --start
-```
+No administrator rights, build tools or API key are needed. Open the exact `127.0.0.1` address printed by the program. Select **Try the sample**. To exit, press **Ctrl+C** in the Lite console. The next launch can use a different local port. For a busy fixed port, try `-port 0`.
 
-Open the exact local URL printed in the terminal. Select **Try the sample** if prompted. In **Cases**, open `e06` and compare the rules. The scheduler accounts for the first two exports. The third was launched by the spreadsheet viewer. Follow the [walkthrough](../README.md) to catch a rule edit that misses the third export.
+Each package includes `RUN.md`, attribution files, the server with its embedded client and `SOURCE_REVISION`. POSIX packages also include `soc-observe`. The Windows ZIP contains an internal checksum list. Installation starts no collection, adds no service and enables no external provider. See the [platform record](PLATFORMS.md) for the checks on each target. There is no Windows ARM64 Lite download.
 
-- Stop with **Ctrl+C**. Reopen with `~/.blue-soc/start`. Each launch uses a free loopback port. The browser can treat a changed port as a new origin.
-- The application lives in `~/.blue-soc/app`. The launcher uses the separate private directory `~/.blue-soc/data` for evidence. It starts no agent, collector, receiver, model, scheduled job or background service. It makes no changes to shell profiles. Only use trusted local accounts. Other processes on this computer can reach the console.
-- The installer refuses an existing `~/.blue-soc`. To remove the program after stopping it, remove only the `app` folder and `start` launcher inside that directory. Keep the complete data directory and [back it up](restore.md) before replacing software. To reinstall, move the stopped installation to a separate private backup location first. Never roll back by opening newer data with an older build.
-- The native executables have no publisher code signature or Apple notarization. If platform policy blocks the preview, use the static demo or build from source. Keep platform protections enabled.
+## Verify the files
 
-## Verify a download before use
+All five builds use [one source revision](https://github.com/Imranqsl212/BlueTeam-SOC/commit/080669dc3fc9591f64a8bee89be3b62099e86e7b). The separate [POSIX installer revision](https://github.com/Imranqsl212/BlueTeam-SOC/commit/30551e583b7d5133bfc771ae8ce5340e99d1c118) pins the four tarballs. The [PowerShell template](../ops/install/lite.ps1) becomes `install-windows.ps1` when the release tool fills in the tag and the ZIP digest. The paste-in [one-command.txt](https://github.com/Imranqsl212/BlueTeam-SOC/releases/download/v0.2.0-rc.2/one-command.txt) downloads only the ZIP and checks the same digest before extraction. Inspect the commands before using them.
 
-The three Lite packages come from [the public source revision](https://github.com/Imranqsl212/BlueTeam-SOC/commit/93bb2100a26272d4661467eac5f66e2aad4fefb7). The [installer revision](https://github.com/Imranqsl212/BlueTeam-SOC/commit/b90a12b59626ced5dac3a13a90c7e699abef2903) pins the exact archive hashes below. Download `install.sh`, the archive for your platform and the three verification files from the preview. Save them in a new private directory.
+Download the selected package and installer, plus `lite-rc2.pub`, `SHA256SUMS.sig` and `SHA256SUMS` from RC2. Use an empty directory. Compare the SHA-256 of the public key with this value from a trusted copy of the repository.
 
 ```text
-dd3937b52ad7499d068a1a11c5e0453f27382f9632f975ed6ac31588f6c98423  blue-soc-lite-darwin-arm64.tar.gz
-aef773234886429e3d7ffe4f3cc97c46e7b2438706d06784054ea00799de8631  blue-soc-lite-linux-amd64.tar.gz
-9170bea7e4bfdac1d0b3aa75e93a2dee1944a3cd94bc7c29733b8e6b159981ba  blue-soc-lite-linux-arm64.tar.gz
-163223bc2c261cdf8827792f130aed5fdf4c0bc8412677df0f7d71bfbc386022  install.sh
+c1f5b500781a163ee3251b904789bc7d433b71aa07bcefffa440257b561997c0
 ```
 
-The SHA-256 of `lite-rc1.pub` is `f949b293fc4fccac97b98a791db0d98ce2b6eb76cb8b5b20996cac3a3c377e93`. Compare it with this independently reviewed repository copy before trusting the key. The one-time RSA key signs the checksum list for this preview only. It provides no independent certification of publisher identity.
+The key is specific to this release. It authenticates the checksum list to a reader who has verified the key independently. It provides no independent certification of publisher identity. These executables have no Authenticode signature or Apple Developer ID signature and no Apple notarization. If operating system policy blocks them, keep that policy in place.
+
+With OpenSSL available, check the key and the signature. Require **Verified OK** for the second command.
 
 ```sh
-openssl dgst -sha256 lite-rc1.pub
-openssl dgst -sha256 -verify lite-rc1.pub -signature SHA256SUMS.sig SHA256SUMS
+openssl dgst -sha256 lite-rc2.pub
+openssl dgst -sha256 -verify lite-rc2.pub -signature SHA256SUMS.sig SHA256SUMS
 ```
 
-Require **Verified OK**. Check the two downloaded files against the signed list. For example, on Apple Silicon run `shasum -a 256 install.sh blue-soc-lite-darwin-arm64.tar.gz`. On Linux run `sha256sum` with the corresponding two filenames. Stop on any mismatch. For a local install on Apple Silicon use the following command. On Linux substitute your archive name.
+Compare each downloaded file with its entry in the signed list. On Windows you can use `Get-FileHash -Algorithm SHA256 -LiteralPath .\blue-soc-lite-windows-amd64.zip`. On macOS use `shasum -a 256` and on Linux use `sha256sum` with the filenames. Stop if any digest differs.
+
+<details>
+<summary>RC2 file checksums</summary>
+
+```text
+a96b889bdaa8f9ade4bc8f6772abcd4ea69db092fd120ca41c6282cb54cb032b  blue-soc-lite-darwin-amd64.tar.gz
+33699bd408860767c9fb104fb6f94989091e3d5c549fc72863d53841a76a71cb  blue-soc-lite-darwin-arm64.tar.gz
+b4a16cda5a8b0ef6e90ff70963330d3ddce80e7f5c369bff963de4575e8a2ec3  blue-soc-lite-linux-amd64.tar.gz
+125a1f766a909e53adb827d9981c6d9637f2987860ad5d62433359b90125218f  blue-soc-lite-linux-arm64.tar.gz
+6a6d949c57d00cdb84ef9982fabb1a4bfa1551f4c233eac331d14f62e5b1edf0  blue-soc-lite-windows-amd64.zip
+30fc75c190e2a557fdd3efe83b4643e16693a02943dabfd4e6e9240ce03530ea  blue-soc-source.tar.gz
+83eeb3931c3d2484dbb6f310f85fb02e94d597012c1805506eab8e4d409ed960  install-windows.ps1
+615c4df8bf3d089ec0fcd423474ffbbf17c7f9d9283246cceeb25553429e1dbe  install.sh
+2ce5495da13f73b5bf82763ae7ee525be764452f50521c7619279de61067f8ce  one-command.txt
+c0517ea500dd1a91c88626c74dfd4756f6185f789c3b3aa05e5208f44878ae0f  sbom.spdx.json
+e927dc42283bdd52a466e2914c06becbcdbca0538451164635fb2205004a99b9  windows-SHA256SUMS
+```
+
+</details>
+
+The secondary `windows-SHA256SUMS` covers the three Windows downloads used by the [native verification job](../.github/workflows/lite-windows.yml). The SPDX document describes the exact `blue-soc-source.tar.gz` and dependency lockfiles. GitHub also generates its own source links with different archive layouts. Use the named source archive for a byte-for-byte check.
+
+## Offline installation and reopening
+
+**Windows.** Use a local NTFS volume and 64-bit Windows PowerShell 5.1 or PowerShell 7. If local policy permits scripts, run the [verified file from RC2](https://github.com/Imranqsl212/BlueTeam-SOC/releases/download/v0.2.0-rc.2/install-windows.ps1) in the download folder. Keep the execution policy unchanged.
+
+```powershell
+.\install-windows.ps1 -Archive .\blue-soc-lite-windows-amd64.zip -Start
+```
+
+To reopen, run the following in a regular PowerShell window.
+
+```powershell
+& "$env:LOCALAPPDATA\BlueSOC-Lite\app\bluesoc.exe" start -home "$env:LOCALAPPDATA\BlueSOC-Lite\data" -port 0
+```
+
+**macOS or Linux.** Use the file matching your system. For example, on Apple Silicon run the following command.
 
 ```sh
 sh install.sh --start --archive blue-soc-lite-darwin-arm64.tar.gz
 ```
 
-## What was tested
+Reopen with `~/.blue-soc/start`. If the installer finds a directory or link at the destination it stops without replacing anything.
 
-Each archive has 14 regular files, including the embedded Lite client, the optional observation utility, a run guide and license notices. Package checks exercised startup, eight synthetic events with three alerts, restart, local-only access, installation in a fresh home and refusal to overwrite an existing installation. The observation utility was not run.
+## Keep your evidence through an update
 
-| Package | Runtime check |
-| --- | --- |
-| macOS ARM64 | Apple Silicon, Go 1.26.4 with CGO, Chromium journey |
-| Linux ARM64 | Debian 12.15 ARM64 in an isolated container |
-| Linux x64 | Debian 12.15 under x86-64 translation on Apple Silicon |
+1. Stop Lite. Keep the entire existing installation, including `data`. Back up the SQLite database to a new file and protect it. For the Windows commands see [RUN.md](../ops/windows/RUN.md). For a POSIX installation you can use `"$HOME/.blue-soc/app/bin/bluesoc" backup -db "$HOME/.blue-soc/data/evidence.db" -file "$HOME/.blue-soc/data/backup-01.db"`. The backup contains unsanitized evidence. Lite adds no encryption.
+2. If you used Fleet, preserve the matching receiver directory, workspace, TLS settings, database and credentials together. An evidence backup alone cannot restore receiver identity. Use the [connection guide](fleet-quickstart.md) or [paired Team recovery](team-recovery.md).
+3. For an evidence-only update, move the stopped installation to an unused private location. Use the examples below if you named the old directory `.blue-soc-prior` or `BlueSOC-Lite-prior`. **Do not use the one-command shortcut during recovery.** It starts Lite immediately and initializes a database. Install without starting, then restore the backup into the fresh home. Verify a known event, note and saved test before reopening without `-restore`.
+4. To uninstall the program after stopping it, remove only `app` under `%LOCALAPPDATA%\BlueSOC-Lite` or `~/.blue-soc`. On macOS and Linux also remove the `start` launcher. Preserve `data`, receiver state and backups. Removing the program leaves an existing installation directory in place. Move that directory aside before reinstalling.
 
-These are pre-release evaluation builds. The [formal release checklist](release.md) is still open. Native x64 hardware, Windows, Intel Macs, hosted CI, code signing, notarization and independent production acceptance remain outside this check. This packaging change does not change the application API or storage schema. See the [upgrade notes](RELEASE_NOTES.md) and [limitations](KNOWN_LIMITATIONS.md).
+### Restore the saved database during an update
+
+Run from the directory containing your verified downloads. On macOS and Linux, change the archive name for your platform.
+
+```sh
+sh install.sh --archive blue-soc-lite-darwin-arm64.tar.gz
+"$HOME/.blue-soc/app/bin/bluesoc" start -home "$HOME/.blue-soc/data" -port 0 -restore "$HOME/.blue-soc-prior/data/backup-01.db"
+```
+
+For Windows x64, use PowerShell with the local installer if allowed by your existing policy.
+
+```powershell
+.\install-windows.ps1 -Archive .\blue-soc-lite-windows-amd64.zip
+$New = Join-Path $env:LOCALAPPDATA 'BlueSOC-Lite'
+$Backup = Join-Path $env:LOCALAPPDATA 'BlueSOC-Lite-prior\data\backup-01.db'
+& "$New\app\bluesoc.exe" start -home "$New\data" -port 0 -restore $Backup
+```
+
+If you need to roll back, stop Lite and move the entire new installation to another unused private location. Put the entire previous directory back at its original path before restarting it. The POSIX launcher always opens `~/.blue-soc`, even if you run it from a renamed directory. Keep the newer database with the newer application.
+
+## Connecting a server
+
+Fleet is optional. RC2 includes the receiver. Prepare a compatible agent separately from the [RC2 source archive](https://github.com/Imranqsl212/BlueTeam-SOC/releases/download/v0.2.0-rc.2/blue-soc-source.tar.gz) on a build machine. Follow the [first connection guide](fleet-quickstart.md) and review the data scope before issuing a single-use grant. A heartbeat confirms contact. Minimal sends health and identity only. For an authorized process profile, look for a separate process record to confirm that the selected source is visible. Use only authorized private test systems.
+
+This is an evaluation preview. See [test results](STATUS.md), [known limitations](KNOWN_LIMITATIONS.md) and the [open release gates](release.md).

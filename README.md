@@ -1,6 +1,6 @@
 # Blue SOC
 
-[Русский](README.ru.md) · [Try the interactive demo](https://imranqsl212.github.io/BlueTeam-SOC/) · [Download Lite](https://github.com/Imranqsl212/BlueTeam-SOC/releases/tag/v0.2.0-rc.1) · [First issues](docs/contribute/README.md) · [Apache-2.0](LICENSE)
+[Русский](README.ru.md) · [Try the interactive demo](https://imranqsl212.github.io/BlueTeam-SOC/) · [Download Lite](https://github.com/Imranqsl212/BlueTeam-SOC/releases/tag/v0.2.0-rc.2) · [First issues](docs/contribute/README.md) · [Apache-2.0](LICENSE)
 
 **Turn an alert into a regression test.** Three exports triggered the same rule. Only one came from a spreadsheet viewer. Find the parent process that sets it apart and save a test that catches the next broken edit.
 
@@ -10,15 +10,36 @@
 
 Explore eight synthetic events, compare the rules and try a broken edit. The browser demo keeps changes in memory until you reset or reload. No account or installation required.
 
+In the browser demo, choose **Compare rules → Save regression → Run test**. Select **Try broken edit → Test draft** to see the missed `e06`. Choose **Restore saved rule → Run test** to get back to a pass.
+
 ## Install and run in one command
 
-Lite preview for Apple Silicon and Linux x64 or ARM64. [Review the script](ops/install/lite.sh) first. It verifies the archive's SHA-256 and installs in a new `~/.blue-soc` directory. No compiler or administrator access required. Once installed, Lite runs offline without a cloud account or a model.
+**Lite preview · RC2** runs offline without a compiler, an administrator account or an AI key. It starts a local console with **No AI**. No collector starts. Use a private machine and synthetic data. [Verify downloads and back up existing data](docs/lite-preview.md) before installing.
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/Imranqsl212/BlueTeam-SOC/b90a12b59626ced5dac3a13a90c7e699abef2903/ops/install/lite.sh | sh -s -- --start
+### Windows x64
+
+Open **64-bit Windows PowerShell 5.1 or PowerShell 7** as your usual user. Review the [command](https://github.com/Imranqsl212/BlueTeam-SOC/releases/download/v0.2.0-rc.2/one-command.txt) or [installer](https://github.com/Imranqsl212/BlueTeam-SOC/releases/download/v0.2.0-rc.2/install-windows.ps1) first. The command downloads the ZIP, verifies SHA-256, installs under `%LOCALAPPDATA%\BlueSOC-Lite` and opens a new console. It leaves execution policy unchanged.
+
+<details>
+<summary>Copy the PowerShell command</summary>
+
+```powershell
+& { $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; $Expected = '6a6d949c57d00cdb84ef9982fabb1a4bfa1551f4c233eac331d14f62e5b1edf0'; $Url = 'https://github.com/Imranqsl212/BlueTeam-SOC/releases/download/v0.2.0-rc.2/blue-soc-lite-windows-amd64.zip'; if ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64' -or ![Environment]::Is64BitProcess) { throw 'Open 64-bit PowerShell on Windows x64.' }; $Base = $env:LOCALAPPDATA; if ($Base -notmatch '^[A-Za-z]:\\' -or [IO.DriveInfo]::new([IO.Path]::GetPathRoot($Base)).DriveType -ne 'Fixed') { throw 'Use local app storage on a fixed drive.' }; $Dir = [IO.DirectoryInfo]::new($Base); while ($Dir) { if (!$Dir.Exists -or ($Dir.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Use a local folder without links.' }; $Dir = $Dir.Parent }; $Dest = Join-Path $Base 'BlueSOC-Lite'; if (Test-Path -LiteralPath $Dest) { throw 'BlueSOC-Lite already exists. Kept the app and data unchanged.' }; $Stage = New-Item -ItemType Directory -Path (Join-Path $Base ([guid]::NewGuid().ToString('N'))); try { $Zip = Join-Path $Stage.FullName 'lite.zip'; Invoke-WebRequest -UseBasicParsing -Uri $Url -OutFile $Zip -TimeoutSec 180; if ((Get-FileHash -LiteralPath $Zip -Algorithm SHA256).Hash -ne $Expected) { throw 'Archive SHA-256 mismatch. Nothing was installed.' }; $Tree = Join-Path $Stage.FullName 'install'; Expand-Archive -LiteralPath $Zip -DestinationPath $Tree; [IO.Directory]::Move($Tree, $Dest) } finally { [IO.Directory]::Delete($Stage.FullName, $true) }; Write-Host 'Installed Blue SOC Lite in LocalAppData\BlueSOC-Lite. Ctrl+C stops Lite.'; Start-Process -FilePath "$Dest\app\bluesoc.exe" -WorkingDirectory $Dest -ArgumentList 'start -home data -port 0' }
 ```
 
-Open the printed `127.0.0.1` URL. Stop with **Ctrl+C** and reopen with `~/.blue-soc/start`. No collector starts. [Verify the signed checksums or uninstall](docs/lite-preview.md).
+</details>
+
+Open the printed `127.0.0.1` address. Stop with **Ctrl+C** in the new window. To reopen, run `& "$env:LOCALAPPDATA\BlueSOC-Lite\app\bluesoc.exe" start -home "$env:LOCALAPPDATA\BlueSOC-Lite\data" -port 0`. [Offline installation, recovery and removal](ops/windows/RUN.md).
+
+### macOS and Linux
+
+Use an Apple Silicon or Intel Mac, or Linux on ARM64 or x64 with glibc 2.28 or later. [Review the script](ops/install/lite.sh) first. It verifies the package and installs in a fresh `~/.blue-soc` directory.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Imranqsl212/BlueTeam-SOC/30551e583b7d5133bfc771ae8ce5340e99d1c118/ops/install/lite.sh | sh -s -- --start
+```
+
+Open the printed `127.0.0.1` URL. Stop with **Ctrl+C** and reopen with `~/.blue-soc/start`. Both installers refuse to overwrite existing data. The checksum list is signed. The preview has no publisher code signature or Apple notarization.
 
 ## Run the demo
 
@@ -42,6 +63,8 @@ Leave the terminal open. When finished, run `make stop` in a second terminal in 
 
 ## Break a rule on purpose
 
+Use the local Lite console for the following steps.
+
 1. In **Cases**, select `e06` and open **Raw**. Find `LedgerExport.exe` and its parent, `SheetViewer.exe`.
 2. Choose **Compare rules**. Click `e03`, then `e06`. Rule A matches the export name. Rule B also checks `ParentImage`. The first two exports came from `Scheduler.exe`, so only the third passes.
 3. Choose **Save regression**. Keep all three checks. Require `e06` and exclude `e03` and `e04`. Click **Confirm & save**. Press **Esc** to close the export preview.
@@ -54,15 +77,15 @@ Choose **Restore saved rule → Run test** to see **Passed · e06** again. Draft
 
 ## Bring your own data
 
-Try [this synthetic log](testdata/held-out/events.jsonl) first. From the sample workspace, choose **Import → Choose a file** and select `testdata/held-out/events.jsonl`. Keep **Blue SOC JSONL** and the other defaults. Click **Import events**. Open **Data** in the new workspace to verify ten accepted events and one duplicate.
+Try [this synthetic log](testdata/held-out/events.jsonl) first. On GitHub, choose **Download raw file** to save the JSONL file. From the sample workspace, choose **Import → Choose a file** and select `testdata/held-out/events.jsonl`. Keep **Blue SOC JSONL** and the other defaults. Click **Import events**. Open **Data** in the new workspace to verify ten accepted events and one duplicate.
 
 Use only [authorized exports](internal/readers/README.md). Lite accepts one source per import workspace, up to 10,000 events and 16 MiB. See the [file connector](docs/connector.md) for append-only logs.
 
 ### Connect an authorized server
 
-Without a receiver, Fleet shows a preparation screen. Lite accepts devices only with `-fleet-listen`. Keep the console on loopback. Set `-fleet-host` to the receiver’s certificate name or private IP reachable from the device. Follow the [receiver setup](docs/PLATFORMS.md#connect-a-device).
+Without a receiver, Fleet shows a preparation screen. Lite accepts devices only with `-fleet-listen`. Keep the console on loopback. Set `-fleet-host` to the receiver’s certificate name or private IP reachable from the device. Lite includes the receiver. Build the agent separately from the matching [RC2 source archive](https://github.com/Imranqsl212/BlueTeam-SOC/releases/download/v0.2.0-rc.2/blue-soc-source.tar.gz). Follow the [installed Lite connection guide](docs/fleet-quickstart.md) to keep your existing workspace.
 
-1. In [**Fleet → Add server**](docs/screenshots/enrollment.png), select the platform, alias and profile. Transfer the single-use grant privately within ten minutes.
+1. Open **Fleet**. From the sample workspace, choose **Open fleet-main** or the configured receiver workspace. Choose [**Add server**](docs/screenshots/enrollment.png) and select the platform, alias and profile. Transfer the single-use grant privately within ten minutes.
 2. [Install and verify the agent](docs/endpoint-install.md) on the server. Review `run -dry-run` before authorizing `run`. Minimal sends device identity and health over mutual TLS. Standard adds selected processes and, where available, host metrics.
 3. Stop the foreground agent with **Ctrl+C**. Use `pause` to block collection and delivery across restarts. Before removal, review the queue, flush approved records and revoke the device. Existing evidence stays on the receiver.
 

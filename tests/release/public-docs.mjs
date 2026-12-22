@@ -84,7 +84,7 @@ async function validateCommands(root, markdown, targets, label) {
     if (!targets.has(target)) issues.push(issue('DOC_MAKE_TARGET_MISSING', label + ': ' + target))
   }
   const pinnedInstaller =
-    'curl -fsSL https://raw.githubusercontent.com/Imranqsl212/BlueTeam-SOC/b90a12b59626ced5dac3a13a90c7e699abef2903/ops/install/lite.sh | sh -s -- --start'
+    'curl -fsSL https://raw.githubusercontent.com/Imranqsl212/BlueTeam-SOC/30551e583b7d5133bfc771ae8ce5340e99d1c118/ops/install/lite.sh | sh -s -- --start'
   for (const line of commandLines(markdown)) {
     if (['README.md', 'README.ru.md'].includes(label) && line === pinnedInstaller) continue
     if (/[;&|]|\$\(|`/u.test(line)) {

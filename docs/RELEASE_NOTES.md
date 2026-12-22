@@ -1,6 +1,6 @@
-# Blue SOC 0.2.0 preview
+# Blue SOC Lite 0.2.0-rc.2
 
-**For local evaluation on a trusted host.** The [Lite pre-release](lite-preview.md) has three tested archives and a signed checksum list. Native application signing and formal acceptance remain open. Use a clean directory and the [English](../README.md) or [Russian](../README.ru.md) walkthrough. Start with the eight-event case. No model, agent or network account is needed.
+**For local evaluation on a trusted host.** The [Lite pre-release](lite-preview.md) has five packages and a signed checksum list. RC2 adds [Windows x64 with PowerShell](../README.md#windows-x64) and [Intel Mac](../README.md#macos-and-linux) alongside Apple Silicon and Linux on x64 and ARM64 with glibc 2.28 or later. Native application signing and formal acceptance remain open. Use a clean directory and the [English](../README.md) or [Russian](../README.ru.md) walkthrough. Start with the eight-event case. No model, agent or network account is needed.
 
 ## Follow a decision back to the evidence
 
@@ -18,7 +18,7 @@ For an append-only Lite source, review the [rule switch](connector.md#switch-the
 
 Enable the receiver explicitly. Issue a single-use grant, verify the operating system, architecture and profile, then compare the returned device ID. A second grant for an unspent alias replaces the first. The agent buffers unsent records and supports a persistent pause. A full queue can interrupt observation. Certificate revocation prevents future delivery and leaves accepted evidence in place.
 
-Use the [installer guide](endpoint-install.md) and [platform results](PLATFORMS.md). The six agent archives contain different binaries by target. Linux x86-64 ran under translation. Windows binaries were cross-built. Installer execution on Apple Silicon did not include collecting host data.
+The [first connection guide](fleet-quickstart.md) explains how to reuse your data directory and receiver settings. The Lite downloads include a receiver. Build the separate endpoint package from the matching source on a build machine. Review the [installer guide](endpoint-install.md) and [platform results](PLATFORMS.md). A heartbeat confirms contact. For a profile that includes processes, look for a process observation to confirm visibility. RC2 corrects the alert and risk score when a late observation displaces a novelty alert. Earlier case decisions and notes remain available.
 
 ## Choose storage and models
 

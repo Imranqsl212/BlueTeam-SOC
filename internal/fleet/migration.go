@@ -180,6 +180,12 @@ func (m *Manager) stageIndex(state *registry, source string) error {
 	if err != nil {
 		return err
 	}
+	// SQLite committed the stage with synchronous=FULL and closed it above.
+	// On Windows use the same write-through, no-replacement move as the
+	// rollback export. A read-only directory handle cannot be flushed there.
+	if runtime.GOOS == "windows" {
+		return publishLegacy(f.Name(), path)
+	}
 	if err := os.Rename(f.Name(), path); err != nil {
 		return err
 	}

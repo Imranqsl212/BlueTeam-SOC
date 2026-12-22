@@ -2,6 +2,7 @@ package privatefs
 
 import (
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -175,9 +176,58 @@ func TestWindowsNativeByteRangeLock(t *testing.T) {
 
 func TestWindowsRejectsDeviceNamesAndAlternateStreams(t *testing.T) {
 	dir := privateDir(t)
-	for _, p := range []string{"NUL", "aux.txt", "file:other", "state.", "state "} {
+	for _, p := range []string{
+		"NUL", "aux.txt", "Aux .txt", "com1.bin", "LPT2.tar.gz", "file:other", "state.", "state ",
+		filepath.Join("aux.txt", "child"),
+	} {
 		if _, err := localPath(filepath.Join(dir, p), false); err == nil {
 			t.Fatalf("accepted %s", p)
 		}
+	}
+}
+
+func TestWindowsReplacementPreservesReadersAndPrivateState(t *testing.T) {
+	path := filepath.Join(privateDir(t), "receipt # \U0001f9ea.txt")
+	var readers []*os.File
+	for _, version := range []string{"first", "second", "third"} {
+		if err := WriteFile(path, []byte(version)); err != nil {
+			t.Fatal(err)
+		}
+		reader, err := OpenRead(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer reader.Close()
+		readers = append(readers, reader)
+	}
+	for i, expected := range []string{"first", "second", "third"} {
+		b, err := io.ReadAll(readers[i])
+		if err != nil || string(b) != expected {
+			t.Fatal("unexpected reader contents", i, err)
+		}
+	}
+}
+
+func TestWindowsReplacementRespectsLockDeleteDenial(t *testing.T) {
+	path := filepath.Join(privateDir(t), "active.lock")
+	if err := WriteFile(path, []byte("preserved")); err != nil {
+		t.Fatal(err)
+	}
+	held, err := TryLock(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Close()
+	if err := WriteFile(path, []byte("unexpected")); err == nil {
+		t.Fatal("replaced a held lock")
+	}
+	if !WriterBusy(path) {
+		t.Fatal("lost lock after refused replacement")
+	}
+	if err := held.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := ReadFile(path, 64); err != nil || string(b) != "preserved" {
+		t.Fatal("original contents changed", err)
 	}
 }

@@ -30,7 +30,11 @@ func localPath(path string, createDirs bool) (string, error) {
 	}
 	current := path[:3]
 	for _, part := range strings.Split(path[3:], "\\") {
-		if strings.TrimRight(part, ". ") != part {
+		// On newer Windows versions IsLocal can accept DOS device names
+		// with extensions. Check the bare name as well for portable state.
+		stem, _, _ := strings.Cut(part, ".")
+		stem = strings.TrimRight(stem, " ")
+		if strings.TrimRight(part, ". ") != part || (stem != "" && !filepath.IsLocal(stem)) {
 			return "", errUnsafe
 		}
 		current = filepath.Join(current, part)
@@ -255,5 +259,76 @@ func replace(temp, path string) error {
 	if err != nil {
 		return err
 	}
-	return windows.MoveFileEx(from, to, windows.MOVEFILE_REPLACE_EXISTING|windows.MOVEFILE_WRITE_THROUGH)
+	err = windows.MoveFileEx(from, to, windows.MOVEFILE_REPLACE_EXISTING|windows.MOVEFILE_WRITE_THROUGH)
+	if err != windows.ERROR_ACCESS_DENIED && err != windows.ERROR_SHARING_VIOLATION {
+		return err
+	}
+
+	// MoveFileEx may reject an open destination even when its readers
+	// shared delete access. Obtain DELETE on the old file before requesting
+	// POSIX rename semantics so an active lock that denies delete still wins.
+	old, err := replacementHandle(path, false)
+	if err != nil {
+		return err
+	}
+	defer windows.CloseHandle(old)
+	pending, err := replacementHandle(temp, true)
+	if err != nil {
+		return err
+	}
+	defer windows.CloseHandle(pending)
+	dest, err := localPath(path, false)
+	if err != nil {
+		return err
+	}
+	name, err := windows.UTF16FromString(dest)
+	if err != nil {
+		return err
+	}
+	// FILE_RENAME_INFO has a variable-length UTF-16 filename. The byte
+	// count excludes the terminator. RootDirectory is null for a full path.
+	type renameInfo struct {
+		flags  uint32
+		root   windows.Handle
+		length uint32
+		first  uint16
+	}
+	buf := make([]byte, int(unsafe.Offsetof(renameInfo{}.first))+2*len(name))
+	info := (*renameInfo)(unsafe.Pointer(&buf[0]))
+	info.flags = windows.FILE_RENAME_REPLACE_IF_EXISTS | windows.FILE_RENAME_POSIX_SEMANTICS
+	info.length = uint32(2 * (len(name) - 1))
+	copy(unsafe.Slice(&info.first, len(name)), name)
+	if err := windows.SetFileInformationByHandle(pending, windows.FileRenameInfoEx, &buf[0], uint32(len(buf))); err != nil {
+		return err
+	}
+	// The data was synchronized before publication. The write-through
+	// handle also covers the NTFS rename metadata. Propagate flush errors.
+	return windows.FlushFileBuffers(pending)
+}
+
+func replacementHandle(path string, pending bool) (windows.Handle, error) {
+	path, err := localPath(path, false)
+	if err != nil {
+		return 0, err
+	}
+	name, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return 0, err
+	}
+	access := uint32(windows.DELETE | windows.READ_CONTROL | windows.FILE_READ_ATTRIBUTES)
+	flags := uint32(windows.FILE_FLAG_OPEN_REPARSE_POINT)
+	if pending {
+		access |= windows.GENERIC_WRITE
+		flags |= windows.FILE_FLAG_WRITE_THROUGH
+	}
+	const share = windows.FILE_SHARE_READ | windows.FILE_SHARE_WRITE | windows.FILE_SHARE_DELETE
+	h, err := windows.CreateFile(name, access, share, nil, windows.OPEN_EXISTING, flags, 0)
+	if err != nil {
+		return 0, err
+	}
+	if !protectedHandle(h, false, false) {
+		windows.CloseHandle(h)
+		return 0, errUnsafe
+	}
+	return h, nil
 }

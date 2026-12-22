@@ -128,8 +128,15 @@ func TestWindowsInstalledPair(t *testing.T) {
 		defer cancel()
 		cmd := exec.CommandContext(ctx, exe, args...)
 		cmd.Dir, cmd.WaitDelay = root, 3*time.Second
+		// The child gets a private profile, no inherited credentials or developer
+		// tools and only the system command paths needed by PowerShell.
+		windowsDir := os.Getenv("SystemRoot")
+		system := filepath.Join(windowsDir, "System32")
 		cmd.Env = []string{
-			"SystemRoot=" + os.Getenv("SystemRoot"), "TMP=" + root, "TEMP=" + root,
+			"SystemRoot=" + windowsDir, "windir=" + windowsDir, "TMP=" + root, "TEMP=" + root,
+			"ComSpec=" + filepath.Join(system, "cmd.exe"),
+			"Path=" + system + ";" + windowsDir + ";" + filepath.Dir(pwsh),
+			"PATHEXT=.COM;.EXE;.BAT;.CMD",
 			"USERPROFILE=" + root, "LOCALAPPDATA=" + root, "APPDATA=" + root,
 			"PSModulePath=" + filepath.Join(filepath.Dir(pwsh), "Modules"),
 			"POWERSHELL_TELEMETRY_OPTOUT=1", "POWERSHELL_UPDATECHECK=Off", "DOTNET_CLI_TELEMETRY_OPTOUT=1",
@@ -143,7 +150,22 @@ func TestWindowsInstalledPair(t *testing.T) {
 			}
 		}
 		if err != nil {
-			t.Fatalf("%s failed: %v", label, err)
+			// Log only the matched category. PowerShell error details can include
+			// enrollment material, filenames or the body of a failed command.
+			category := "unknown"
+			for _, message := range []string{
+				"not recognized", "not loaded", "could not be loaded", "access is denied",
+				"Cannot find path", "cannot read grant", "pipe grant JSON", "invalid enrollment file",
+				"expected a trusted HTTPS origin", "grant platform does not match",
+				"grant expired or invalid", "check private DNS", "receiver certificate name",
+				"Request a new grant", "Check the clock", "invalid agent options",
+			} {
+				if bytes.Contains(bytes.ToLower(diag.Bytes()), bytes.ToLower([]byte(message))) {
+					category = message
+					break
+				}
+			}
+			t.Fatalf("%s failed: %v (category %s, TLS attempts %d, requests %d)", label, err, category, handshakes.Load(), requests.Load())
 		}
 		t.Log(label)
 		return out.Bytes()
@@ -168,8 +190,14 @@ func TestWindowsInstalledPair(t *testing.T) {
 	// Exercise the documented PowerShell pipeline, without putting any
 	// generated data or filesystem paths into the command string.
 	const pipe = `$ErrorActionPreference = 'Stop'; Get-Content -Raw -Encoding UTF8 .\enroll-edge-01.json | .\tools\bluesoc-agent.exe `
+	agent := filepath.Join(root, "tools", "bluesoc-agent.exe")
+	invoke("check from private file", agent, "check", "-grant", `.\enroll-edge-01.json`)
+	checks := handshakes.Load()
+	if checks == 0 || requests.Load() != 0 || len(m.Devices(workspace)) != 0 {
+		t.Fatal("file check must only negotiate TLS")
+	}
 	invoke("check over stdin", pwsh, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", pipe+`check -grant -; exit $LASTEXITCODE`)
-	if handshakes.Load() == 0 || requests.Load() != 0 || len(m.Devices(workspace)) != 0 || accepted.Load() != 0 {
+	if handshakes.Load() <= checks || requests.Load() != 0 || len(m.Devices(workspace)) != 0 || accepted.Load() != 0 {
 		t.Fatal("check must verify TLS without enrolling or delivering")
 	}
 	enrolled := invoke("enroll over stdin", pwsh, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", pipe+`enroll -state .\device -grant -; exit $LASTEXITCODE`)
@@ -183,7 +211,6 @@ func TestWindowsInstalledPair(t *testing.T) {
 	if len(devices) != 1 || devices[0].ID == "" || devices[0].LastSeen == "" || accepted.Load() != 1 {
 		t.Fatal("expected a registered device and its first delivery")
 	}
-	agent := filepath.Join(root, "tools", "bluesoc-agent.exe")
 	verified := invoke("agent verify", agent, "verify", "-state", `.\device`)
 	if accepted.Load() != 2 || !bytes.Contains(verified, []byte("Committed through 2, 1 new, 0 duplicates")) {
 		t.Fatal("expected a connection test and its acknowledgement")

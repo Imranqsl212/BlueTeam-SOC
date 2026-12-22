@@ -42,30 +42,59 @@ async function verified(name, expected) {
 }
 
 const manifest = (await verified('SHA256SUMS', manifestSHA)).toString('ascii')
-const rows = manifest
-  .trimEnd()
-  .split('\n')
-  .filter((line) => line.slice(64) === '  ' + archive)
-assert.equal(rows.length, 1)
-const kit = await verified(archive, rows[0].slice(0, 64))
+async function payload(name) {
+  const rows = manifest
+    .trimEnd()
+    .split('\n')
+    .filter((line) => line.slice(64) === '  ' + name)
+  assert.equal(rows.length, 1, 'Missing or repeated release entry')
+  return verified(name, rows[0].slice(0, 64))
+}
+
+const installer = win ? 'install-windows.ps1' : 'install.sh'
+const kit = await payload(archive)
+const setup = await payload(installer)
 process.umask(0o077)
 const dir = await mkdtemp(join(tmpdir(), 'blue-browser-'))
 try {
-  await writeFile(join(dir, archive), kit, { flag: 'wx', mode: 0o600 })
-  const unpack = win
+  for (const [name, bytes] of [
+    [archive, kit],
+    [installer, setup],
+  ])
+    await writeFile(join(dir, name), bytes, { flag: 'wx', mode: 0o600 })
+  // Use the same offline install and directory layout as the recovery guide.
+  const opts = {
+    cwd: dir,
+    env: {
+      PATH: process.env.PATH,
+      HOME: dir,
+      TMPDIR: dir,
+      ...(win
+        ? {
+            SystemRoot: process.env.SystemRoot,
+            WINDIR: process.env.WINDIR,
+            ComSpec: process.env.ComSpec,
+            PROCESSOR_ARCHITECTURE: process.env.PROCESSOR_ARCHITECTURE,
+            PATHEXT: process.env.PATHEXT,
+            USERPROFILE: dir,
+            LOCALAPPDATA: dir,
+            TEMP: dir,
+            TMP: dir,
+            PSModulePath: process.env.PSModulePath,
+          }
+        : {}),
+    },
+    timeout: 45000,
+  }
+  const install = win
     ? spawnSync(
         'powershell.exe',
-        [
-          '-NoProfile',
-          '-NonInteractive',
-          '-Command',
-          'Expand-Archive -LiteralPath ./' + archive + ' -DestinationPath .',
-        ],
-        { cwd: dir, timeout: 30000 },
+        ['-NoProfile', '-NonInteractive', '-File', join(dir, installer), '-Archive', join(dir, archive)],
+        opts,
       )
-    : spawnSync('tar', ['-xzf', archive], { cwd: dir, timeout: 30000 })
-  assert.equal(unpack.status, 0, 'Cannot extract verified archive')
-  const base = win ? join(dir, 'app') : dir
+    : spawnSync('sh', [installer, '--archive', archive], opts)
+  assert.equal(install.status, 0, 'Offline install failed')
+  const base = join(dir, win ? 'BlueSOC-Lite' : '.blue-soc', 'app')
   assert.equal((await readFile(join(base, 'SOURCE_REVISION'), 'ascii')).trim(), revision)
   const binary = win ? join(base, 'bluesoc.exe') : join(base, 'bin/bluesoc')
   console.log('Verified', target, revision)

@@ -1,10 +1,12 @@
-// Run with node tests/browser/static-demo.mjs. No application build or service is required.
+// Run with node tests/browser/static-demo.mjs [chromium|firefox|webkit]. No application build or service is required.
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
-import { chromium } from 'playwright-core'
+import { chromium, firefox, webkit } from 'playwright-core'
+const engine = { chromium, firefox, webkit }[process.argv[2] || 'chromium']
+assert(engine, 'Expected chromium, firefox or webkit')
 
 const html = new URL('../../docs/demo/index.html', import.meta.url)
 const documentBytes = await readFile(html)
@@ -25,15 +27,22 @@ const executablePath =
     '/usr/bin/google-chrome',
     chromium.executablePath(),
   ].find(existsSync)
-assert(executablePath, 'Set BROWSER_PATH to a Chromium browser.')
-const browser = await chromium.launch({ executablePath, headless: true })
+if (engine === chromium) assert(executablePath, 'Set BROWSER_PATH to a Chromium browser.')
+const browser = await engine.launch({
+  executablePath: engine === chromium ? executablePath : undefined,
+  headless: true,
+})
+console.log('Browser', engine.name(), browser.version())
 
-async function exercise(url, width, height, mobile) {
+async function exercise(url, width, height, mobile, zoom = false) {
+  // WebKit rejects even file: navigation in its simulated offline mode.
+  // The allowlist below remains active during both local navigations.
+  const fileInWebKit = engine === webkit && url.protocol === 'file:'
   const context = await browser.newContext({
     viewport: { width, height },
-    isMobile: mobile,
+    isMobile: mobile && engine !== firefox,
     hasTouch: mobile,
-    offline: url.protocol === 'file:',
+    offline: url.protocol === 'file:' && !fileInWebKit,
     serviceWorkers: 'block',
   })
   const errors = []
@@ -59,6 +68,13 @@ async function exercise(url, width, height, mobile) {
   }
   try {
     await page.goto(url.href)
+    if (fileInWebKit) await context.setOffline(true)
+    if (zoom) {
+      await page.evaluate(() => {
+        document.documentElement.style.zoom = '200%'
+      })
+      assert.equal(Number(await page.evaluate(() => getComputedStyle(document.documentElement).zoom)), 2)
+    }
     await fit()
     assert.equal((await at('fixture').textContent()).trim(), input.trim())
     assert.equal(await at('event-id').textContent(), 'e06')
@@ -122,6 +138,71 @@ async function exercise(url, width, height, mobile) {
     assert.equal(await at('draft').inputValue(), 'SheetViewer.exe')
     assert.equal(await at('verdict').textContent(), '')
     assert.equal(await page.locator('.expectation').count(), 0)
+    // Language is an in-memory display choice. Keep the case, filter,
+    // selected row, raw evidence, draft and last verdict when switching.
+    assert.equal(await button('Русский').count(), 1, 'Missing Russian language control')
+    await button('Русский').press('Enter')
+    const root = page.locator('html')
+    assert.equal(await root.getAttribute('lang'), 'ru')
+    assert.equal(await page.getByRole('navigation', { name: 'Этапы разбора' }).count(), 1)
+    assert.equal(await button('English').getAttribute('lang'), 'en')
+    await fit()
+    await click('Все 8')
+    assert.equal(await at('e01').locator('.name').textContent(), 'Успешный вход')
+    await click('JSON')
+    await at('e08').press('Enter')
+    await click('English')
+    assert.equal(await root.getAttribute('lang'), 'en')
+    assert.deepEqual(
+      JSON.parse(await at('raw').innerText()),
+      records.find((row) => row.id === 'e08'),
+    )
+    assert.equal(await at('event-id').textContent(), 'e08')
+    assert.equal(await page.locator('.event:visible').count(), 8)
+    await click('Русский')
+    await click('Поля')
+    assert.match(await at('reason').textContent(), /DNS/)
+    await click('Алерты 3')
+    await at('e03').press('ArrowDown')
+    await click('Сравнить правила')
+    assert.equal(await at('difference').textContent(), '3 совпадения → 1 совпадение')
+    assert.match(await at('trace').textContent(), /e04 · Исключено.*Scheduler.exe/s)
+    await at('e06').click()
+    assert.match(await at('trace').textContent(), /e06 · Сохранено.*SheetViewer.exe/s)
+    await fit()
+    await click('Сохранить тест')
+    await click('Запустить тест')
+    assert.equal(await at('verdict').textContent(), 'Пройден · e06')
+    await click('Внести ошибку')
+    await click('Проверить черновик')
+    assert.equal(await at('verdict').textContent(), 'Пропуск · e06')
+    await click('English')
+    assert.equal(await at('verdict').textContent(), 'Missed · e06')
+    assert.equal(await draft.inputValue(), 'DifferentParent.exe')
+    await click('Русский')
+    await at('draft').fill('Scheduler.exe')
+    await at('draft').press('Enter')
+    assert.equal(await at('verdict').textContent(), 'Пропуск · e06 / Лишние · e03, e04')
+    await fit()
+    await at('draft').fill('dir/SheetViewer.exe')
+    assert(await at('run').isDisabled())
+    await button('English').press('Enter')
+    assert.equal(await draft.inputValue(), 'dir/SheetViewer.exe')
+    assert.equal(await at('verdict').textContent(), 'Check the parent name')
+    await click('Русский')
+    await click('Вернуть правило')
+    await click('Запустить тест')
+    assert.equal(await at('verdict').textContent(), 'Пройден · e06')
+    await click('Сбросить')
+    assert.equal(await at('test').isDisabled(), true)
+    assert.equal(await at('verdict').textContent(), '')
+    await click('Сравнить правила')
+    await click('Сохранить тест')
+    if (fileInWebKit) await context.setOffline(false)
+    await page.reload()
+    assert.equal(await root.getAttribute('lang'), 'en')
+    assert.equal(await at('test').isDisabled(), true)
+    assert.equal(await at('verdict').textContent(), '')
     assert.deepEqual(await context.storageState(), { cookies: [], origins: [] })
     assert.deepEqual(errors, [])
     console.log(
@@ -131,7 +212,8 @@ async function exercise(url, width, height, mobile) {
         width +
         '×' +
         height +
-        ' · eight events, comparison, regression, restore and reset',
+        (zoom ? ' · 200% CSS' : '') +
+        ' · EN/RU, eight events, comparison, regression, restore, reset and reload',
     )
   } finally {
     await context.close()
@@ -149,6 +231,7 @@ try {
   const hosted = new URL('http://127.0.0.1:' + server.address().port + '/BlueTeam-SOC/')
   await exercise(hosted, 390, 844, true)
   await exercise(hosted, 320, 568, true)
+  await exercise(hosted, 1440, 940, false, true)
 } finally {
   server.close()
   await browser.close()

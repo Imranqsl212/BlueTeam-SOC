@@ -594,8 +594,14 @@ function App() {
                           ? 'В этом режиме Team работает со снимком. Для регистрации устройств запустите make team-fleet в отдельном пространстве.'
                           : 'This Team profile uses a snapshot. Run make team-fleet for a separate live workspace with enrollment.'
                         : ru
-                          ? 'Адрес панели не принимает события. Для локальной проверки остановите Lite и запустите bluesoc start -home ./private -fleet-listen 127.0.0.1:9443. Loopback доступен только на этой машине.'
-                          : 'The dashboard address does not receive telemetry. For a local check, stop Lite and run bluesoc start -home ./private -fleet-listen 127.0.0.1:9443. Loopback reaches only this server.',
+                          ? 'Панель не принимает события. Loopback доступен только на этой машине. При повторном подключении сохраните исходные -home, каталог приёмника, -fleet-workspace, -fleet-host, адрес и порт -fleet-listen и режим -fleet-indexed. ' +
+                            (role === 'local'
+                              ? 'Для первой настройки выберите Ctrl+K → Начало работы → Подключить сервер.'
+                              : 'Попросите администратора проверить приёмник.')
+                          : 'The dashboard does not receive events. Loopback reaches only this server. When reconnecting, keep the original -home, receiver directory, -fleet-workspace, -fleet-host, -fleet-listen IP and port, and -fleet-indexed setting. ' +
+                            (role === 'local'
+                              ? 'For first setup, use Ctrl+K → Getting started → Connect a server.'
+                              : 'Ask your administrator to check the receiver.'),
                   }}
                   localStorage={{
                     spoolCapBytes: 8_388_608,

@@ -163,6 +163,23 @@ async function check({ ru, width, height, zoom, receiver, indexed = false }) {
       assert(overflow <= 1, name + ' overflows by ' + overflow + ' px')
     }
     await fit('welcome')
+    if (!receiver) {
+      await key('Restore a backup', 'Восстановить копию')
+      const help = page.locator('.bs-more section')
+      assert(
+        !(await help.textContent()).includes(' -home ./restored'),
+        'Restore must stay outside the removable application directory',
+      )
+      for (const summary of await help.locator('summary').all()) await summary.press('Enter')
+      const examples = await help.innerText()
+      for (const prefix of [
+        '"$HOME/.blue-soc/app/bin/bluesoc" start -home "$HOME/.blue-soc-restored"',
+        String.raw`& "$env:LOCALAPPDATA\BlueSOC-Lite\app\bluesoc.exe" start -home "$env:LOCALAPPDATA\BlueSOC-Lite-Restored"`,
+        './bin/bluesoc start -home "$HOME/.blue-soc-restored"',
+      ])
+        assert(examples.includes(prefix + ' -restore '), 'Missing explicit restore destination')
+      await fit('restore help')
+    }
     await key('Connect a server', 'Подключить сервер')
     if (receiver) {
       await key('Add server', 'Добавить сервер')
@@ -223,6 +240,18 @@ async function check({ ru, width, height, zoom, receiver, indexed = false }) {
       assert.equal(await existing.locator('details').count(), 0)
       assert(!note.includes('start -home'))
       await fit('reconnecting a receiver')
+      await text('Try the sample', 'Открыть пример').locator('..').press('Enter')
+      await page.getByTestId('event-e08').waitFor()
+      await key('Fleet', 'Серверы')
+      const preparation = page.locator('.fleet-detail').first()
+      const message = await preparation.innerText()
+      assert(!message.includes('./private'), 'Fleet must not redirect an installation to a new home')
+      assert(message.includes('-home') && message.includes('-fleet-workspace'))
+      assert(message.includes(tr('Getting started', 'Начало работы')))
+      await page.keyboard.press('Control+k')
+      await key('Getting started', 'Начало работы')
+      await key('Connect a server', 'Подключить сервер')
+      assert((await existing.innerText()).includes(receiver))
       assert(!seen.some(([, path]) => path.endsWith('/fleet/grants')))
       assert.deepEqual(external, [])
       assert.deepEqual(errors, [])

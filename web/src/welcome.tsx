@@ -217,11 +217,40 @@ export function Welcome({ state, ru, language, enter, upload }: Props) {
             <h2>{t('Restore into a new directory', 'Восстановление в новый каталог')}</h2>
             <p>
               {t(
-                'In a terminal next to the executable, replace the example path with a trusted Lite backup. The command refuses to overwrite a database.',
-                'В терминале рядом с программой замените путь в примере на путь к доверенной копии Lite. Существующая база не будет перезаписана.',
+                'Replace the backup path with your trusted Lite snapshot. Choose a new private -home outside the application folder so uninstalling the app keeps your restored data. Lite refuses to overwrite an existing database.',
+                'Укажите путь к доверенной копии Lite. Для -home выберите новый закрытый каталог вне папки программы, чтобы данные сохранились после её удаления. Lite откажется перезаписать существующую базу.',
               )}
             </p>
-            <code>./bluesoc start -home ./restored -restore ./backup.db</code>
+            <details>
+              <summary>
+                {t('macOS or Linux installer', 'Установка одной командой на macOS или Linux')}
+              </summary>
+              <code>
+                {
+                  '"$HOME/.blue-soc/app/bin/bluesoc" start -home "$HOME/.blue-soc-restored" -restore "$HOME/backup.db"'
+                }
+              </code>
+            </details>
+            <details>
+              <summary>
+                {t('Windows x64 installer · PowerShell', 'Установка на Windows x64 · PowerShell')}
+              </summary>
+              <code>{String.raw`& "$env:LOCALAPPDATA\BlueSOC-Lite\app\bluesoc.exe" start -home "$env:LOCALAPPDATA\BlueSOC-Lite-Restored" -restore "$env:LOCALAPPDATA\backup.db"`}</code>
+            </details>
+            <details>
+              <summary>
+                {t('Unpacked macOS or Linux archive', 'Распакованный архив для macOS или Linux')}
+              </summary>
+              <code>
+                {'./bin/bluesoc start -home "$HOME/.blue-soc-restored" -restore "$HOME/backup.db"'}
+              </code>
+            </details>
+            <p>
+              {t(
+                'To reopen the restored data, repeat the command with the same -home and omit -restore and its path. The usual launcher still opens your original data.',
+                'Чтобы снова открыть восстановленные данные, повторите команду с тем же -home без параметра -restore и пути к копии. Обычный запуск откроет прежние данные.',
+              )}
+            </p>
             <p>
               {t(
                 'Lite evidence only. Back up receiver state and certificates separately. Team requires a paired restore.',

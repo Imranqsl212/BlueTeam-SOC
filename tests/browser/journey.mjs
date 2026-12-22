@@ -733,6 +733,36 @@ async function exportAliases() {
   await page.keyboard.press('Escape')
 }
 
+async function savedWithoutExport() {
+  const event = { kind: 'process_start', Image: 'C:\\Lab\\LedgerExport.exe' }
+  const rows = [
+    { ...event, id: 'quiet', ts: '2026-03-19T13:15:01Z', ParentImage: 'C:\\Lab\\Scheduler.exe' },
+    { ...event, id: 'required', ts: '2026-03-19T13:15:02Z', ParentImage: 'C:\\Lab\\SheetViewer.exe' },
+    { kind: 'synthetic_local_only', id: 'extra', ts: '2026-03-19T13:15:03Z' },
+  ]
+  const input = await chooseFile('jsonl', {
+    name: 'local-only.jsonl',
+    mimeType: 'application/x-ndjson',
+    buffer: Buffer.from(rows.map((row) => JSON.stringify(row)).join('\n')),
+  })
+  await button('Import events').click()
+  await input.waitFor({ state: 'hidden' })
+  await testID('event-required').waitFor()
+  await button('Compare rules').click()
+  await button('Save regression').click()
+  await button('Confirm & save').click()
+  const dialog = page.getByRole('dialog', { name: 'Review sanitized export' })
+  await dialog.getByText('Regression saved. Export unavailable.', { exact: true }).waitFor()
+  assert.match(await dialog.innerText(), /cannot preserve the event kind/)
+  assert.doesNotMatch(await dialog.innerText(), /synthetic_local_only/)
+  assert.equal(await dialog.getByRole('button', { name: 'Download bundle' }).count(), 0)
+  await page.keyboard.press('Escape')
+  await button('Tests').click()
+  await button('Run test').click()
+  await see('Passed · required')
+  console.log('PASS saved test runs after an unsupported event prevents export')
+}
+
 async function groupingIntervals() {
   // Two alerts straddle a minute boundary but share the same five-minute window.
   const event = { kind: 'process_start', host: 'GROUPING-LAB', Image: 'C:\\Lab\\LedgerExport.exe' }
@@ -1039,6 +1069,7 @@ try {
   await reopen()
   await dropIndependentJSONL()
   await exportAliases()
+  await savedWithoutExport()
   await groupingIntervals()
   await importProfiles()
   await artifactMetadata()

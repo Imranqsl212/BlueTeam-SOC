@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -63,6 +63,10 @@ try {
   ])
     await writeFile(join(dir, name), bytes, { flag: 'wx', mode: 0o600 })
   // Use the same offline install and directory layout as the recovery guide.
+  // Keep the offline script and the destination separate. PowerShell and
+  // its archive module need the normal Windows directory environment.
+  const local = win ? join(dir, 'Local') : dir
+  if (win) await mkdir(local)
   const opts = {
     cwd: dir,
     env: {
@@ -77,10 +81,15 @@ try {
             PROCESSOR_ARCHITECTURE: process.env.PROCESSOR_ARCHITECTURE,
             PATHEXT: process.env.PATHEXT,
             USERPROFILE: dir,
-            LOCALAPPDATA: dir,
+            LOCALAPPDATA: local,
             TEMP: dir,
             TMP: dir,
-            PSModulePath: process.env.PSModulePath,
+            APPDATA: local,
+            SystemDrive: process.env.SystemDrive,
+            ProgramData: process.env.ProgramData,
+            ProgramFiles: process.env.ProgramFiles,
+            'ProgramFiles(x86)': process.env['ProgramFiles(x86)'],
+            ProgramW6432: process.env.ProgramW6432,
           }
         : {}),
     },
@@ -88,13 +97,32 @@ try {
   }
   const install = win
     ? spawnSync(
-        'powershell.exe',
+        'pwsh.exe',
         ['-NoProfile', '-NonInteractive', '-File', join(dir, installer), '-Archive', join(dir, archive)],
         opts,
       )
     : spawnSync('sh', [installer, '--archive', archive], opts)
-  assert.equal(install.status, 0, 'Offline install failed')
-  const base = join(dir, win ? 'BlueSOC-Lite' : '.blue-soc', 'app')
+  if (install.status !== 0) {
+    // Report only known categories. Child messages can include local paths.
+    const categories = [
+      'running scripts is disabled',
+      'cannot be loaded',
+      'not digitally signed',
+      '64-bit PowerShell',
+      'fixed drive',
+      'local folder without links',
+      'already exists',
+      'SHA-256 mismatch',
+      'Get-FileHash',
+      'Expand-Archive',
+      'could not find',
+      'access is denied',
+    ]
+    const message = (install.stderr || '').toString().toLowerCase()
+    const reason = categories.find((s) => message.includes(s.toLowerCase()))
+    assert.fail('Offline install failed: ' + (reason || install.error?.code || 'unclassified exit'))
+  }
+  const base = join(local, win ? 'BlueSOC-Lite' : '.blue-soc', 'app')
   assert.equal((await readFile(join(base, 'SOURCE_REVISION'), 'ascii')).trim(), revision)
   const binary = win ? join(base, 'bluesoc.exe') : join(base, 'bin/bluesoc')
   console.log('Verified', target, revision)

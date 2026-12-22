@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="dark">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
   <link rel="icon" href="data:,">
-  <title>The third export · Blue SOC interactive demo</title>
+  <title data-ru="Третий экспорт · Интерактивное демо Blue SOC">The third export · Blue SOC interactive demo</title>
   <style>
     :root {
       --bg: #0d141e;
@@ -85,7 +85,7 @@
     .intro p { margin-top: 7px; font-size: 15px }
     nav { gap: 4px; display: flex; align-items: center }
     nav button { color: var(--muted); padding: 5px 10px; font-size: 13px }
-    nav button span {
+    nav button span:first-child {
       font: 13px var(--mono);
       border: 1px solid #455970;
       width: 24px;
@@ -95,7 +95,7 @@
       border-radius: 50%;
     }
     nav [aria-current] { color: var(--mint) }
-    nav [aria-current] span { background: var(--mint); border-color: transparent; color: var(--bg) }
+    nav [aria-current] span:first-child { background: var(--mint); border-color: transparent; color: var(--bg) }
     nav::before, nav::after { content: ''; height: 1px; width: 22px; background: #384961 }
     #compare { order: 2 }
     nav::before { order: 1 }
@@ -110,6 +110,7 @@
     }
     .timeline { background: #101925; border-right: 1px solid var(--line); border-radius: 13px 0 0 13px }
     .bar {
+      flex-wrap: wrap;
       min-height: 62px;
       padding: 8px 22px;
       border-bottom: 1px solid var(--line);
@@ -254,13 +255,16 @@
       header .wrap { min-height: 56px }
       .tag { font-size: 13px; padding-left: 12px; margin-left: 2px }
     }
+    @media (max-width: 550px) {
+      .tag { display: none }
+      .logo { white-space: nowrap }
+    }
     @media (max-width: 490px) {
       .logo { font-size: 18px; gap: 6px }
       .logo svg { width: 22px }
       .intro { margin: 20px 0 12px; gap: 8px }
-      .tag { font-size: 12px; padding-left: 9px; margin-left: 0 }
       nav button { padding: 0 3px; gap: 6px }
-      nav button span { width: 21px; height: 21px; font-size: 12px }
+      nav button span:first-child { width: 21px; height: 21px; font-size: 12px }
       .event { grid-template-columns: max-content minmax(0, 1fr) auto 23px; gap: 6px }
       .event .track { display: none }
       .event .name, dd { font-size: 13px }
@@ -280,6 +284,12 @@
       .quiet, .outline { padding: 0 9px }
       .content h3 { font-size: 18px }
       #draft { font-size: 16px }
+      .expectation { gap: 8px; font-size: 13px }
+    }
+    @media (max-width: 360px) {
+      header .row { gap: 5px }
+      nav button { gap: 4px; font-size: 12px }
+      nav::before, nav::after { display: none }
     }
   </style>
 </head>
@@ -304,45 +314,48 @@
     <div class="wrap row between">
       <div class="row">
         <strong class="logo row"><svg aria-hidden="true"><use href="#shield"/></svg>Blue SOC</strong>
-        <span class="tag">Interactive demo</span>
+        <span class="tag" data-ru="Интерактивное демо">Interactive demo</span>
       </div>
-      <button id="reset" class="outline small"><svg aria-hidden="true"><use href="#reset-icon"/></svg>Reset</button>
+      <div class="row">
+        <button id="language" class="quiet small" lang="ru">Русский</button>
+        <button id="reset" class="outline small"><svg aria-hidden="true"><use href="#reset-icon"/></svg><span data-ru="Сбросить">Reset</span></button>
+      </div>
     </div>
   </header>
   <main class="wrap">
     <div class="intro row between">
       <div>
-        <h1>The third export</h1>
+        <h1 data-ru="Третий экспорт">The third export</h1>
         <p id="prompt">Three exports triggered alerts. Which one had a different parent?</p>
       </div>
-      <nav aria-label="Demo steps">
-        <button id="investigate" aria-current="step"><span>1</span>Investigate</button>
-        <button id="compare"><span>2</span>Compare</button>
-        <button id="test" disabled><span>3</span>Test</button>
+      <nav aria-label="Demo steps" data-ru="Этапы разбора">
+        <button id="investigate" aria-current="step"><span>1</span><span data-ru="Разбор">Investigate</span></button>
+        <button id="compare"><span>2</span><span data-ru="Сравнить">Compare</span></button>
+        <button id="test" disabled><span>3</span><span data-ru="Тест">Test</span></button>
       </nav>
     </div>
     <noscript>Enable JavaScript to inspect the synthetic events and test the rule in this browser.</noscript>
     <div class="desk">
-      <section class="timeline" aria-label="Case timeline">
+      <section class="timeline" aria-label="Case timeline" data-ru="Хронология дела">
         <div class="bar row between">
-          <h2><svg aria-hidden="true"><use href="#timeline-icon"/></svg>Timeline</h2>
-          <div class="tabs" role="group" aria-label="Filter timeline">
+          <h2><svg aria-hidden="true"><use href="#timeline-icon"/></svg><span data-ru="События">Timeline</span></h2>
+          <div class="tabs" role="group" aria-label="Filter timeline" data-ru="Фильтр событий">
             <button id="all">All events</button>
             <button id="alerts">Alerts</button>
           </div>
         </div>
         <div class="row between case-meta">
           <span class="row"><svg aria-hidden="true"><use href="#monitor"/></svg>LAB-01</span>
-          <span>10 Mar 2026 · UTC</span>
+          <span data-ru="10 мар. 2026 · UTC">10 Mar 2026 · UTC</span>
         </div>
-        <div id="events" role="group" aria-label="Select an event"></div>
+        <div id="events" role="group" aria-label="Select an event" data-ru="Выбор события"></div>
       </section>
-      <section class="panel" id="evidence" aria-label="Evidence">
+      <section class="panel" id="evidence" aria-label="Evidence" data-ru="Детали события">
         <div class="bar row between">
-          <h2><svg aria-hidden="true"><use href="#inspect"/></svg>Evidence</h2>
-          <div class="tabs" role="group" aria-label="Evidence view">
-            <button id="fields-tab">Fields</button>
-            <button id="raw-tab">Raw</button>
+          <h2><svg aria-hidden="true"><use href="#inspect"/></svg><span data-ru="Детали">Evidence</span></h2>
+          <div class="tabs" role="group" aria-label="Evidence view" data-ru="Вид записи">
+            <button id="fields-tab" data-ru="Поля">Fields</button>
+            <button id="raw-tab" data-ru="JSON">Raw</button>
           </div>
         </div>
         <div class="content">
@@ -353,65 +366,65 @@
           <div id="fields">
             <div class="lineage" id="lineage"></div>
             <dl>
-              <div><dt>Event time</dt><dd id="time"></dd></div>
-              <div><dt>Account</dt><dd>demo-analyst</dd></div>
-              <div><dt>Source</dt><dd>demo-win-01</dd></div>
-              <div><dt>Input position</dt><dd id="position"></dd></div>
+              <div><dt data-ru="Время события">Event time</dt><dd id="time"></dd></div>
+              <div><dt data-ru="Учётная запись">Account</dt><dd>demo-analyst</dd></div>
+              <div><dt data-ru="Источник">Source</dt><dd>demo-win-01</dd></div>
+              <div><dt data-ru="В исходном журнале">Input position</dt><dd id="position"></dd></div>
             </dl>
           </div>
           <pre id="raw" hidden></pre>
           <div class="note"><svg aria-hidden="true"><use href="#alert"/></svg><span id="reason"></span></div>
         </div>
         <div class="actions">
-          <p>Try a parent process check.</p>
-          <button class="primary" id="next">Compare rules <svg aria-hidden="true"><use href="#arrow"/></svg></button>
+          <p data-ru="Проверьте родительский процесс.">Try a parent process check.</p>
+          <button class="primary" id="next"><span data-ru="Сравнить правила">Compare rules </span><svg aria-hidden="true"><use href="#arrow"/></svg></button>
         </div>
       </section>
-      <section class="panel" id="comparison" aria-label="Rule comparison" hidden>
+      <section class="panel" id="comparison" aria-label="Rule comparison" data-ru="Сравнение правил" hidden>
         <div class="bar row between">
-          <h2><svg aria-hidden="true"><use href="#process_start"/></svg>Compare rules</h2>
-          <span class="small secondary">Preview</span>
+          <h2><svg aria-hidden="true"><use href="#process_start"/></svg><span data-ru="Сравнить правила">Compare rules</span></h2>
+          <span class="small secondary" data-ru="Предпросмотр">Preview</span>
         </div>
         <div class="content">
           <h3 id="difference"></h3>
           <div class="rules">
             <div class="rule">
-              <div class="row between"><strong>Rule A</strong><span class="gold" id="before"></span></div>
-              <code>Image ends with \LedgerExport.exe</code>
+              <div class="row between"><strong data-ru="Правило A">Rule A</strong><span class="gold" id="before"></span></div>
+              <code data-ru="Image оканчивается на \LedgerExport.exe">Image ends with \LedgerExport.exe</code>
             </div>
             <div class="rule">
-              <div class="row between"><strong>Rule B</strong><span class="mint" id="after"></span></div>
-              <code>Image ends with \LedgerExport.exe</code>
-              <code class="mint">+ ParentImage ends with \SheetViewer.exe</code>
+              <div class="row between"><strong data-ru="Правило B">Rule B</strong><span class="mint" id="after"></span></div>
+              <code data-ru="Image оканчивается на \LedgerExport.exe">Image ends with \LedgerExport.exe</code>
+              <code class="mint" data-ru="+ ParentImage оканчивается на \SheetViewer.exe">+ ParentImage ends with \SheetViewer.exe</code>
             </div>
           </div>
           <div id="trace"><strong id="outcome"></strong><p id="explanation"></p></div>
           <p class="small" id="summary"></p>
         </div>
         <div class="actions">
-          <button id="back" class="quiet">View evidence</button>
-          <button id="save" class="primary">Save regression <svg aria-hidden="true"><use href="#arrow"/></svg></button>
+          <button id="back" class="quiet" data-ru="К событию">View evidence</button>
+          <button id="save" class="primary"><span data-ru="Сохранить тест">Save regression </span><svg aria-hidden="true"><use href="#arrow"/></svg></button>
         </div>
       </section>
-      <section class="panel" id="regression" aria-label="Regression test" hidden>
+      <section class="panel" id="regression" aria-label="Regression test" data-ru="Тест правила" hidden>
         <div class="bar row between">
-          <h2><svg aria-hidden="true"><use href="#test-icon"/></svg>Regression test</h2>
-          <span class="small secondary">Rule B</span>
+          <h2><svg aria-hidden="true"><use href="#test-icon"/></svg><span data-ru="Тест правила">Regression test</span></h2>
+          <span class="small secondary" data-ru="Правило B">Rule B</span>
         </div>
         <div class="content">
           <div><h3 id="verdict"></h3><p id="hint" class="small"></p></div>
           <div id="checks"></div>
           <div>
             <div class="row between edit">
-              <label for="draft">ParentImage ends with</label>
-              <button id="break" class="quiet">Try broken edit</button>
+              <label for="draft" data-ru="Окончание ParentImage">ParentImage ends with</label>
+              <button id="break" class="quiet" data-ru="Внести ошибку">Try broken edit</button>
             </div>
             <input id="draft" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="90" aria-describedby="syntax">
-            <p id="syntax" class="small">Enter a filename. The saved expectations stay fixed.</p>
+            <p id="syntax" class="small" data-ru="Укажите имя файла. Ожидаемые результаты останутся прежними.">Enter a filename. The saved expectations stay fixed.</p>
           </div>
         </div>
         <div class="actions">
-          <button id="restore" class="quiet">Restore saved rule</button>
+          <button id="restore" class="quiet" data-ru="Вернуть правило">Restore saved rule</button>
           <button id="run" class="primary">Run test</button>
         </div>
       </section>
@@ -419,7 +432,7 @@
     <div role="status" class="sr-only" id="status"></div>
     <footer class="row">
       <svg aria-hidden="true"><use href="#shield"/></svg>
-      <span>Synthetic data only. This demo runs in your browser. Reset or reload to clear your changes.</span>
+      <span data-ru="Все события синтетические. Изменения остаются в памяти страницы до сброса или перезагрузки.">Synthetic data only. This demo runs in your browser. Reset or reload to clear your changes.</span>
     </footer>
   </main>
   <template id="row">
@@ -469,29 +482,58 @@
     const kept = alerts.filter(e => ruleB(e))
     const removed = alerts.filter(e => !ruleB(e))
     const ids = rows => rows.map(e => e.id).join(', ')
+    let russian = false
+    const t = (en, ru) => russian ? ru : en
+    const labels = Array.from(document.querySelectorAll('[data-ru]'), node => ({
+      node, en: node.getAttribute('aria-label') ?? node.textContent
+    }))
     const kinds = {
-      login: 'Sign-in',
-      process_start: 'Process start',
-      file_create: 'File created',
-      dns_query: 'DNS query'
+      login: ['Sign-in', 'Вход'],
+      process_start: ['Process start', 'Запуск процесса'],
+      file_create: ['File created', 'Создание файла'],
+      dns_query: ['DNS query', 'Запрос DNS']
     }
-    const nameOf = e => file(e.Image) ?? file(e.path) ?? e.domain ?? 'Sign-in · ' + e.result
+    const kindOf = e => t(...kinds[e.kind])
+    const nameOf = e => file(e.Image) ?? file(e.path) ?? e.domain ??
+      (e.result === 'success' ? t('Sign-in · success', 'Успешный вход') : kindOf(e) + ' · ' + e.result)
     const compact = matchMedia('(max-width: 880px)')
     const steps = ['investigate', 'compare', 'test']
     const panels = ['evidence', 'comparison', 'regression']
     const prompts = [
-      el('prompt').textContent,
-      'Select an alert to see why the parent check changes its result.',
-      'Run the saved test, then try a change that misses the third export.'
+      [el('prompt').textContent, 'Три экспорта вызвали оповещения. У какого из них другой родительский процесс?'],
+      ['Select an alert to see why the parent check changes its result.',
+       'Выберите оповещение и посмотрите, как влияет проверка родительского процесса.'],
+      ['Run the saved test, then try a change that misses the third export.',
+       'Запустите тест и попробуйте правку, при которой пропадёт третье срабатывание.']
     ]
-    let step, selected, alertsOnly, saved
+    let step, selected, alertsOnly, saved, ran
     const draft = el('draft')
-    el('all').textContent = 'All ' + events.length
-    el('alerts').textContent = 'Alerts ' + alerts.length
     el('before').textContent = ids(alerts)
     el('after').textContent = ids(kept)
-    el('difference').textContent = alerts.length + ' matches → ' + kept.length + ' match'
-    el('summary').textContent = 'Keep ' + ids(kept) + '. Exclude ' + ids(removed) + '. No new matches. The original alerts stay in the case.'
+
+    function translate() {
+      document.documentElement.lang = t('en', 'ru')
+      el('language').lang = t('ru', 'en')
+      el('language').textContent = t('Русский', 'English')
+      for (const {node, en} of labels) {
+        const value = t(en, node.dataset.ru)
+        if (node.hasAttribute('aria-label')) node.setAttribute('aria-label', value)
+        else node.textContent = value
+      }
+      el('all').textContent = t('All ', 'Все ') + events.length
+      el('alerts').textContent = t('Alerts ', 'Алерты ') + alerts.length
+      el('difference').textContent = alerts.length + t(' matches → ', ' совпадения → ') + kept.length + t(' match', ' совпадение')
+      el('summary').textContent = t(
+        'Keep ' + ids(kept) + '. Exclude ' + ids(removed) + '. No new matches. The original alerts stay in the case.',
+        'Сохранено ' + ids(kept) + '. Исключены ' + ids(removed) + '. Новых совпадений нет. Исходные оповещения остаются в деле.'
+      )
+      for (const e of events) {
+        const row = el(e.id)
+        row.querySelector('.name').textContent = nameOf(e)
+        row.querySelector('small').textContent = e.ParentImage ? t('Via ', 'Родитель · ') + file(e.ParentImage) :
+          e.kind === 'login' ? 'demo-analyst' : kindOf(e)
+      }
+    }
 
     function createEvent(e) {
       const row = copy('row')
@@ -499,9 +541,6 @@
       row.querySelector('time').textContent = e.ts.slice(11,19)
       row.querySelector('time').dateTime = e.ts
       row.querySelector('use').setAttribute('href', '#' + e.kind)
-      row.querySelector('.name').textContent = nameOf(e)
-      row.querySelector('small').textContent = e.ParentImage ? 'Via ' + file(e.ParentImage) :
-        e.kind === 'login' ? 'demo-analyst' : kinds[e.kind]
       row.querySelector('code').textContent = e.id
       row.classList.toggle('alert', ruleA(e))
       row.onclick = () => select(e)
@@ -527,9 +566,9 @@
         const status = row.querySelector('.status')
         status.className = 'status'
         if (ruleA(e)) {
-          status.textContent = 'Alert'
+          status.textContent = t('Alert', 'Алерт')
           if (step === 1) {
-            status.textContent = ruleB(e) ? 'Kept' : 'Removed'
+            status.textContent = ruleB(e) ? t('Kept', 'Сохранено') : t('Removed', 'Исключено')
             status.classList.add(ruleB(e) ? 'kept' : 'removed')
           }
         }
@@ -548,23 +587,33 @@
 
     function showEvidence(e) {
       el('event-id').textContent = e.id
-      el('kind').textContent = kinds[e.kind]
+      el('kind').textContent = kindOf(e)
       el('name').textContent = nameOf(e)
       el('raw').textContent = JSON.stringify(e,null,2)
       el('time').textContent = e.ts.slice(11,19) + ' UTC'
-      el('position').textContent = 'Line ' + (source.indexOf(e) + 1) + ' of ' + source.length
+      el('position').textContent = t('Line ', 'Строка ') + (source.indexOf(e) + 1) + t(' of ', ' из ') + source.length
       el('lineage').replaceChildren()
       const parentId = e.kind === 'process_start' ? e.parent : e.proc
       const parent = events.find(item => item.kind === 'process_start' && item.proc === parentId)
-      if (parent) node(parent, e.parent ? 'Parent process' : 'Process', false)
-      node(e, e.Image ? 'Process' : kinds[e.kind], true)
-      el('reason').textContent = ruleA(e) ? 'Rule A matched the export filename. It ignores which process launched the export.'
-        : e.kind === 'dns_query' ? 'This process queried a domain. A DNS query alone cannot establish a connection or file transfer.'
-        : 'Context only. Rule A looks for process starts with the filename LedgerExport.exe.'
-      el('outcome').textContent = e.id + ' · ' + (ruleB(e) ? 'Kept' : ruleA(e) ? 'Removed' : 'No match in either rule')
+      const process = t('Process', 'Процесс')
+      if (parent) node(parent, e.parent ? t('Parent process', 'Родительский процесс') : process, false)
+      node(e, e.Image ? process : kindOf(e), true)
+      el('reason').textContent = ruleA(e) ? t(
+        'Rule A matched the export filename. It ignores which process launched the export.',
+        'Правило A сработало по имени файла экспорта. Оно не учитывает родительский процесс.'
+      ) : e.kind === 'dns_query' ? t(
+        'This process queried a domain. A DNS query alone cannot establish a connection or file transfer.',
+        'Процесс запросил адрес домена. Одного запроса DNS недостаточно для вывода о соединении или передаче файла.'
+      ) : t(
+        'Context only. Rule A looks for process starts with the filename LedgerExport.exe.',
+        'Событие для контекста. Правило A отслеживает запуски LedgerExport.exe.'
+      )
+      el('outcome').textContent = e.id + ' · ' + (ruleB(e) ? t('Kept', 'Сохранено') :
+        ruleA(e) ? t('Removed', 'Исключено') : t('No match in either rule', 'Оба правила не сработали'))
       el('explanation').textContent = !ruleA(e) ? el('reason').textContent :
-        'The image matches both rules. ' + file(e.ParentImage) +
-        (ruleB(e) ? ' also passes the parent check.' : ' fails the parent check.')
+        t('The image matches both rules. ', 'Имя файла подходит обоим правилам. ') + file(e.ParentImage) +
+        (ruleB(e) ? t(' also passes the parent check.', ' проходит проверку родительского процесса.') :
+          t(' fails the parent check.', ' не проходит проверку родительского процесса.'))
     }
 
     function evidenceView(raw) {
@@ -591,7 +640,7 @@
         else el(id).removeAttribute('aria-current')
         el(panels[i]).hidden = step !== i
       })
-      el('prompt').textContent = prompts[step]
+      el('prompt').textContent = t(...prompts[step])
       el('test').disabled = !saved
       renderRows()
       showEvidence(selected)
@@ -600,7 +649,7 @@
         panel.tabIndex = -1
         panel.focus({ preventScroll:true })
         if (compact.matches) document.querySelector('nav').scrollIntoView()
-        el('status').textContent = prompts[step]
+        el('status').textContent = t(...prompts[step])
       }
     }
 
@@ -612,40 +661,47 @@
     }
 
     function regression(run = false) {
+      ran = run
       const parent = draft.value.trim()
       const valid = parent && !/[\\/]/.test(parent)
       const changed = parent !== original
       el('run').disabled = !valid
-      el('run').textContent = changed ? 'Test draft' : 'Run test'
+      el('run').textContent = changed ? t('Test draft', 'Проверить черновик') : t('Run test', 'Запустить тест')
       el('restore').disabled = !changed
       el('checks').replaceChildren()
       const missed = [], extra = []
       for (const {event,expected} of saved) {
         const check = copy('check')
         check.querySelector('code').textContent = event.id
-        check.querySelector('span').textContent = expected ? 'Must match' : 'Must stay excluded'
+        check.querySelector('span').textContent = expected ? t('Must match', 'Совпадение') : t('Must stay excluded', 'Исключение')
         const result = check.querySelector('strong')
         if (run) {
           const match = ruleB(event, parent)
           if (match !== expected) (expected ? missed : extra).push(event)
-          result.textContent = match === expected ? 'Passed' : match ? 'Unexpected' : 'Missed'
+          result.textContent = match === expected ? t('Passed', 'Пройдено') : match ? t('Unexpected', 'Лишнее') : t('Missed', 'Пропуск')
           result.className = match === expected ? 'mint' : 'red'
         } else {
-          result.textContent = 'Pending'
+          result.textContent = t('Pending', 'Ожидание')
           result.className = 'secondary'
         }
         el('checks').append(check)
       }
       const passed = !missed.length && !extra.length
-      const errors = [missed.length && 'Missed · ' + ids(missed), extra.length && 'Unexpected · ' + ids(extra)].filter(Boolean)
+      const errors = [
+        missed.length && t('Missed · ', 'Пропуск · ') + ids(missed),
+        extra.length && t('Unexpected · ', 'Лишние · ') + ids(extra)
+      ].filter(Boolean)
       const verdict = el('verdict')
       verdict.className = !run ? '' : passed ? 'mint' : 'red'
-      verdict.textContent = run ? (passed ? 'Passed · ' + ids(kept) : errors.join(' / ')) :
-        !valid ? 'Check the parent name' : changed ? 'Draft ready' : 'Regression saved'
-      el('hint').textContent = !valid ? 'Enter a filename with no path separators.' :
-        !run ? (changed ? 'Test the new parent against all three expectations.' : 'Run the test to check the saved parent.') :
-        passed ? 'All three checks passed. Try a broken edit to see what the test catches.' :
-        'Restore the saved rule and run the test again.'
+      verdict.textContent = run ? (passed ? t('Passed · ', 'Пройден · ') + ids(kept) : errors.join(' / ')) :
+        !valid ? t('Check the parent name', 'Проверьте имя файла') :
+        changed ? t('Draft ready', 'Черновик готов') : t('Regression saved', 'Тест сохранён')
+      el('hint').textContent = !valid ? t('Enter a filename with no path separators.', 'Введите имя файла без разделителей пути.') :
+        !run ? (changed ? t('Test the new parent against all three expectations.', 'Проверьте новое имя по всем трём условиям.') :
+          t('Run the test to check the saved parent.', 'Проверьте правило с сохранённым именем.')) :
+        passed ? t('All three checks passed. Try a broken edit to see what the test catches.',
+          'Все три условия выполнены. Внесите ошибку, чтобы увидеть, что обнаружит тест.') :
+        t('Restore the saved rule and run the test again.', 'Верните правило и снова запустите тест.')
       if (run) el('status').textContent = verdict.textContent + '. ' + el('hint').textContent
     }
 
@@ -653,6 +709,7 @@
       alertsOnly = compact.matches
       selected = kept[0]
       saved = null
+      ran = false
       draft.value = original
       el('checks').replaceChildren()
       el('verdict').textContent = ''
@@ -662,7 +719,17 @@
     }
     events.forEach(createEvent)
     steps.forEach((id,i) => el(id).onclick = () => go(i))
-    el('reset').onclick = () => { reset(); el('status').textContent = 'Demo reset.' }
+    el('language').onclick = () => {
+      russian = !russian
+      translate()
+      go(step, false)
+      if (saved) regression(ran)
+      if (step !== 2 || !ran) el('status').textContent = t(...prompts[step])
+    }
+    el('reset').onclick = () => {
+      reset()
+      el('status').textContent = t('Demo reset.', 'Пример сброшен.')
+    }
     el('all').onclick = () => filter(false)
     el('alerts').onclick = () => filter(true)
     el('fields-tab').onclick = () => evidenceView(false)
@@ -682,10 +749,11 @@
       draft.value = name
       regression()
       el('run').focus()
-      el('status').textContent = 'Parent set to ' + name + '. ' + el('hint').textContent
+      el('status').textContent = t('Parent set to ', 'Родительский процесс — ') + name + '. ' + el('hint').textContent
     }
     el('break').onclick = () => edit('DifferentParent.exe')
     el('restore').onclick = () => edit(original)
+    translate()
     reset()
   </script>
 </body>

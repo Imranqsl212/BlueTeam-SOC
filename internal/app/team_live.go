@@ -93,6 +93,14 @@ func (s *Store) bindLiveProjection(ctx context.Context, db *sql.DB) error {
 		if err := tx.QueryRow("SELECT authority,link,a,b,position,(SELECT count(*) FROM events WHERE w=?) FROM fleet_links JOIN spaces USING(w) JOIN team_projection USING(w) WHERE w=? AND source=?", w, w, fleetSource).Scan(&ca, &link, &a, &b, &pos, &count); err != nil || pos != count {
 			return errProjection
 		}
+		// A secondary can be the first process to reopen an old projection.
+		// It does not run receiver pairing, but must understand withdrawals
+		// before projecting any outstanding journal rows.
+		if s.fleet == nil {
+			if err := installFleetAggregates(tx, w); err != nil {
+				return err
+			}
+		}
 		minutes, err := window(tx, w)
 		if err != nil {
 			return err
@@ -115,7 +123,7 @@ func (s *Store) bindLiveProjection(ctx context.Context, db *sql.DB) error {
 		}
 		defer rows.Close()
 		for i := int64(0); i < pos; {
-			page, err := team.LivePage(ctx, db, w, i, int(min(pos-i, 256)))
+			page, err := team.LivePageThrough(ctx, db, w, i, pos, 256)
 			if err != nil {
 				return err
 			}
@@ -197,7 +205,9 @@ func (s *Store) receiveTeamFleet(ctx context.Context, d fleet.Device, data strin
 func projectJournal(ctx context.Context, tx *sql.Tx, db *sql.DB, w string, receipt team.LiveReceipt) error {
 	head := receipt.Position
 	var pos int64
-	if err := tx.QueryRow("SELECT position FROM team_projection WHERE w=?", w).Scan(&pos); err != nil {
+	var reconciled bool
+	if err := tx.QueryRow(`SELECT position, EXISTS(SELECT 1 FROM fleet_reconciled WHERE w=?1)
+		FROM team_projection WHERE w=?1`, w).Scan(&pos, &reconciled); err != nil {
 		return err
 	}
 	if pos > head {
@@ -207,7 +217,7 @@ func projectJournal(ctx context.Context, tx *sql.Tx, db *sql.DB, w string, recei
 	var regrouped bool
 	for pos < head {
 		finish := ingesttrace.Start(ctx, ingesttrace.Page)
-		page, err := team.LivePage(ctx, db, w, pos, int(min(256, head-pos)))
+		page, err := team.LivePageThrough(ctx, db, w, pos, head, 256)
 		finish()
 		if err != nil {
 			return err
@@ -242,6 +252,14 @@ func projectJournal(ctx context.Context, tx *sql.Tx, db *sql.DB, w string, recei
 		if _, err = tx.Exec("UPDATE team_projection SET position=? WHERE w=?", pos, w); err != nil {
 			return err
 		}
+	}
+	// A published head is immutable. Correct any legacy cases only on the
+	// next advancing delivery and publish the full evidence set with it.
+	if from < pos && !reconciled {
+		if err := reconcileLegacyFleet(tx, w); err != nil {
+			return err
+		}
+		regrouped = true
 	}
 	// Only the exact new interval may reuse previously checked cases. Startup,
 	// catch-up, duplicate delivery and any regrouping always compare all cases.

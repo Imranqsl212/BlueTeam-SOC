@@ -37,6 +37,7 @@ import {
 } from './api'
 import { Investigation } from './investigate'
 import { permissions } from './investigate/permissions'
+import { SupersededCases } from './superseded'
 import { Rules } from './rules'
 import { Replay, Graph } from './replay'
 import { Search } from './search'
@@ -671,6 +672,7 @@ function App() {
                   {ru ? 'Строка' : 'Line'} {i.line} · {i.message}
                 </p>
               ))}
+              <SupersededCases state={state} revoke={revokeAccess} />
               <TeamAdmin key={state.workspace} state={state} />
               <Health state={state} />
               <Coverage key={'coverage-' + state.workspace} />
@@ -683,11 +685,15 @@ function App() {
           ) : !current ? (
             <section className="sheet">
               <h1>{ru ? 'Подходящих инцидентов нет' : 'No matching incidents'}</h1>
-              <p>
-                {ru
-                  ? 'Результаты импорта доступны в разделе «Данные».'
-                  : 'Check Data for import details.'}
-              </p>
+              {state.superseded_cases?.length ? (
+                <SupersededCases state={state} revoke={revokeAccess} />
+              ) : (
+                <p>
+                  {ru
+                    ? 'Результаты импорта доступны в разделе «Данные».'
+                    : 'Check Data for import details.'}
+                </p>
+              )}
             </section>
           ) : !view || !rp ? (
             <p role="status">{ru ? 'Загружаем доказательства…' : 'Loading evidence…'}</p>

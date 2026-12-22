@@ -176,6 +176,13 @@ func grant(ctx context.Context, q grantReader, actor, w string) (string, error) 
 func Role(ctx context.Context, db *sql.DB, actor, w string) (string, error) {
 	ctx, done := ingesttrace.RoleTiming(ctx)
 	defer done()
+	finish := ingesttrace.Start(ctx, ingesttrace.RoleAdmission)
+	leave, err := admitRole(ctx, db)
+	finish()
+	if err != nil {
+		return "", err
+	}
+	defer leave()
 	// PostgreSQL runs this one statement in its own transaction. The row
 	// lock is still held through the read, without a separate BEGIN/COMMIT
 	// round trip for every SSE poll, enqueue and disclosure.

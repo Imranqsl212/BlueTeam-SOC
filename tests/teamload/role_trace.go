@@ -12,6 +12,8 @@ import (
 type roleRead struct {
 	window          *roleWindow
 	begin, acquired time.Time
+	admissionStart  time.Time
+	admission       time.Duration
 }
 
 func (o *receiverObserver) startRole() (ingesttrace.Observer, func()) {
@@ -24,6 +26,14 @@ func (o *receiverObserver) startRole() (ingesttrace.Observer, func()) {
 }
 
 func (r *roleRead) Mark(p ingesttrace.Phase, begin bool) {
+	if p == ingesttrace.RoleAdmission {
+		if begin {
+			r.admissionStart = time.Now()
+		} else {
+			r.admission = time.Since(r.admissionStart)
+		}
+		return
+	}
 	if p != ingesttrace.SharedCheckout {
 		return
 	}
@@ -39,16 +49,18 @@ func (r *roleRead) finish() {
 		return
 	}
 	end := time.Now()
-	r.window.add(end.Sub(r.window.start), r.acquired.Sub(r.begin), end.Sub(r.acquired))
+	r.window.add(end.Sub(r.window.start), r.admission, r.acquired.Sub(r.begin), end.Sub(r.acquired))
 }
 
 type roleBucket struct {
-	Second   int64 `json:"second"`
-	Reads    int64 `json:"reads"`
-	Wait     int64 `json:"checkout_us"`
-	Held     int64 `json:"after_checkout_us"`
-	PeakWait int64 `json:"max_checkout_us"`
-	PeakHeld int64 `json:"max_after_checkout_us"`
+	Second        int64 `json:"second"`
+	Reads         int64 `json:"reads"`
+	Admission     int64 `json:"admission_us"`
+	PeakAdmission int64 `json:"max_admission_us"`
+	Wait          int64 `json:"checkout_us"`
+	Held          int64 `json:"after_checkout_us"`
+	PeakWait      int64 `json:"max_checkout_us"`
+	PeakHeld      int64 `json:"max_after_checkout_us"`
 }
 
 type roleWindow struct {
@@ -57,7 +69,7 @@ type roleWindow struct {
 	buckets [61]roleBucket
 }
 
-func (w *roleWindow) add(at, wait, held time.Duration) {
+func (w *roleWindow) add(at, admission, wait, held time.Duration) {
 	second := int64(at / time.Second)
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -69,6 +81,8 @@ func (w *roleWindow) add(at, wait, held time.Duration) {
 		*b = roleBucket{Second: second}
 	}
 	b.Reads++
+	b.Admission += admission.Microseconds()
+	b.PeakAdmission = max(b.PeakAdmission, admission.Microseconds())
 	b.Wait += wait.Microseconds()
 	b.Held += held.Microseconds()
 	b.PeakWait = max(b.PeakWait, wait.Microseconds())
@@ -88,5 +102,5 @@ func (w *roleWindow) snapshot(through time.Duration) object {
 			totals = append(totals, b)
 		}
 	}
-	return object{"scope": "Standalone role reads in the last 60 complete driver seconds by completion time. Summed microseconds across all workspaces. After checkout includes the statement, protocol and connection release. Concurrent reads overlap.", "seconds": totals}
+	return object{"scope": "Standalone role reads in the last 60 complete driver seconds by completion time. Summed microseconds across all workspaces. Admission precedes pool checkout. After checkout includes the statement, protocol and connection release. Concurrent reads overlap.", "seconds": totals}
 }

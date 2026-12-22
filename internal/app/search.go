@@ -25,7 +25,7 @@ func searchQuery(w string, q url.Values, deviceIndex bool) (string, []any, error
 		query = `SELECT data FROM (
 			SELECT DISTINCT json_extract(a.value,'$.event_id') AS trigger_id
 			FROM incidents AS c JOIN json_each(c.data,'$.alerts') AS a
-			WHERE c.w=? AND json_extract(a.value,'$.rule_id')=?
+			WHERE c.w=? AND json_extract(c.data,'$.superseded') IS NOT 1 AND json_extract(a.value,'$.rule_id')=?
 		) AS triggers CROSS JOIN events ON id=trigger_id WHERE w=?`
 		args = []any{w, rule, w}
 	} else if deviceIndex && strings.HasPrefix(w, "fleet-") && q.Get("device") != "" {

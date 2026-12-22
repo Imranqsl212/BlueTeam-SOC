@@ -10,11 +10,12 @@ import (
 )
 
 type View struct {
-	Events   []model.Event `json:"events"`
-	Alerts   []model.Alert `json:"alerts"`
-	Nodes    []Node        `json:"nodes"`
-	Edges    []Edge        `json:"edges"`
-	Findings []Finding     `json:"findings"`
+	Events     []model.Event `json:"events"`
+	Alerts     []model.Alert `json:"alerts"`
+	Nodes      []Node        `json:"nodes"`
+	Edges      []Edge        `json:"edges"`
+	Findings   []Finding     `json:"findings"`
+	Superseded bool          `json:"superseded,omitempty"`
 }
 type Node struct {
 	ID      string `json:"id"`
@@ -96,7 +97,7 @@ func replayScope(e model.Event) scope {
 // means the full input. An invalid cutoff fails closed. Reject it at the API
 // boundary so the caller can distinguish an error from a valid empty timeline.
 func Snapshot(events []model.Event, alerts []model.Alert, cutoff string) View {
-	v := View{[]model.Event{}, []model.Alert{}, []Node{}, []Edge{}, []Finding{}}
+	v := View{Events: []model.Event{}, Alerts: []model.Alert{}, Nodes: []Node{}, Edges: []Edge{}, Findings: []Finding{}}
 	rows := ordered(events, cutoff)
 	visible := visibleIndex(rows)
 	for _, row := range rows {

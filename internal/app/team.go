@@ -202,6 +202,9 @@ func (s *Store) updateTeam(r *http.Request, w string) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if c.Superseded {
+		return nil, supersededCase
+	}
 	if u.live {
 		// Keep the local projection pinned through the shared decision.
 		// Like receiveTeamFleet, acquire SQLite before PostgreSQL so a

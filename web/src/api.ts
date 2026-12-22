@@ -31,6 +31,7 @@ export type Alert = {
 }
 export type Case = {
   id: string
+  superseded?: boolean
   workspace: string
   source: string
   host: string
@@ -110,6 +111,7 @@ export type State = {
   workspaces: string[]
   source: string
   cases: Case[]
+  superseded_cases?: Case[]
   count: number
   title: string
   rule_a: string

@@ -1085,6 +1085,7 @@ components:
         can_create: { type: boolean }
         local_model: { type: string }
         cases: { type: array, items: { $ref: '#/components/schemas/Case' } }
+        superseded_cases: { type: array, items: { $ref: '#/components/schemas/Case' } }
         tests: { type: array, items: { $ref: '#/components/schemas/RegressionTest' } }
         summary: { $ref: '#/components/schemas/ImportSummary' }
     Event:
@@ -1152,6 +1153,7 @@ components:
         alerts: { type: array, items: { $ref: '#/components/schemas/Alert' } }
         event_ids: { type: array, items: { type: string } }
         version: { type: integer, minimum: 1 }
+        superseded: { type: boolean, const: true }
         owner: { type: string }
         disposition: { type: string }
         notes: { type: array, items: { type: string } }
@@ -1218,6 +1220,7 @@ components:
         cursor: { $ref: '#/components/schemas/LiveCursor' }
         event: { $ref: '#/components/schemas/Event' }
         alerts: { type: array, items: { $ref: '#/components/schemas/Alert' } }
+        superseded_ids: { type: array, items: { type: string } }
     ImportRequest:
       type: object
       additionalProperties: false
@@ -1267,6 +1270,7 @@ components:
       properties:
         events: { type: array, items: { $ref: '#/components/schemas/Event' } }
         alerts: { type: array, items: { $ref: '#/components/schemas/Alert' } }
+        superseded: { type: boolean, const: true }
         nodes: { type: array, items: { type: object, additionalProperties: true } }
         edges: { type: array, items: { type: object, additionalProperties: true } }
         findings: { type: array, items: { type: object, additionalProperties: true } }

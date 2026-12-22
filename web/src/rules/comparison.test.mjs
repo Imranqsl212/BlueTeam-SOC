@@ -1,9 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { compare, expectations, unmatched } from './comparison.ts'
+import { compare, expectations, unmatched, unlabeledMatches } from './comparison.ts'
 
 const hit = { match: true }
 const miss = { match: false }
+test('unlabeled hits are separate from both required and excluded matches', () => {
+  const labels = { positive: ['first'], negative: ['second'] }
+  assert.deepEqual(unlabeledMatches(['first', 'quiet', 'second', 'other'], labels), ['quiet', 'other'])
+  assert.deepEqual(unlabeledMatches(['first'], labels), [])
+})
+
 const diff = {
   base: {
     snapshot: 'initial',

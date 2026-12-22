@@ -49,7 +49,7 @@ func replayFleetPage(tx *sql.Tx, w string, byID map[string]*fleetDevice) error {
 		return err
 	}
 	for _, c := range all {
-		if c.Disposition == "benign" || c.Disposition == "closed" {
+		if c.Superseded || c.Disposition == "benign" || c.Disposition == "closed" {
 			continue
 		}
 		for _, a := range c.Alerts {

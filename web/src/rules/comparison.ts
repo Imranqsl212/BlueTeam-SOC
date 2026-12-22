@@ -1,4 +1,4 @@
-import type { Preview } from '../api'
+import type { Preview, Test } from '../api'
 
 export type Comparison =
   | { status: 'loading' | 'edited' }
@@ -22,6 +22,11 @@ export function unmatched(result: Preview) {
   return Object.keys(result.candidate.traces).filter(
     (id) => result.candidate.traces[id].match === false && result.base.traces[id]?.match === false,
   )
+}
+
+export function unlabeledMatches(matches: string[], test: Pick<Test, 'positive' | 'negative'>) {
+  const labeled = new Set([...test.positive, ...test.negative])
+  return matches.filter((id) => !labeled.has(id))
 }
 
 // A toggle removes a suggested label or adds a reviewed negative from this preview.

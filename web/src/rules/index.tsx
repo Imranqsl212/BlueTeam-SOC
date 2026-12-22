@@ -18,7 +18,7 @@ import {
   X,
 } from 'lucide-react'
 import { api, type Preview, type RulesProps, type Trace } from '../api'
-import { compare, expectations, type Comparison } from './comparison'
+import { compare, expectations, unmatched, type Comparison } from './comparison'
 import './rules.css'
 
 export function Rules(props: RulesProps) {
@@ -420,10 +420,13 @@ type ReviewProps = Pick<RulesProps, 'saved'> & {
 function Review({ result, caseId, rule, dismiss, saved }: ReviewProps) {
   const ru = useRussian()
   const dialog = useRef<HTMLDialogElement>(null)
-  const [excluded, setExcluded] = useState(new Set<string>())
+  const [toggled, setToggled] = useState(new Set<string>())
+  const [limit, setLimit] = useState(100)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const { positive, negative, snapshot } = expectations(result, excluded)
+  const { positive, negative, snapshot } = expectations(result, toggled)
+  const optional = unmatched(result)
+  const selected = optional.filter((id) => toggled.has(id)).length
   const groups = [
     { label: ru ? 'Должны совпасть' : 'Must match', ids: [...result.retained, ...result.added] },
     { label: ru ? 'Не должны совпасть' : 'Must not match', ids: result.removed },
@@ -433,6 +436,24 @@ function Review({ result, caseId, rule, dismiss, saved }: ReviewProps) {
     el.showModal()
     return () => el.close()
   }, [])
+
+  function choices(ids: string[], suggested: boolean) {
+    return ids.map((id) => (
+      <label key={id}>
+        <input
+          type="checkbox"
+          checked={suggested !== toggled.has(id)}
+          onChange={(e) => {
+            const next = new Set(toggled)
+            if (e.target.checked === suggested) next.delete(id)
+            else next.add(id)
+            setToggled(next)
+          }}
+        />
+        {id}
+      </label>
+    ))
+  }
 
   async function save() {
     setBusy(true)
@@ -467,27 +488,28 @@ function Review({ result, caseId, rule, dismiss, saved }: ReviewProps) {
       {groups.map((group) => (
         <fieldset disabled={busy} key={group.label}>
           <legend>{group.label}</legend>
-          {group.ids.length ? (
-            group.ids.map((id) => (
-              <label key={id}>
-                <input
-                  type="checkbox"
-                  checked={!excluded.has(id)}
-                  onChange={(e) => {
-                    const next = new Set(excluded)
-                    if (e.target.checked) next.delete(id)
-                    else next.add(id)
-                    setExcluded(next)
-                  }}
-                />
-                {id}
-              </label>
-            ))
-          ) : (
-            <span>{ru ? 'Нет' : 'None'}</span>
-          )}
+          {group.ids.length ? choices(group.ids, true) : <span>{ru ? 'Нет' : 'None'}</span>}
         </fieldset>
       ))}
+      {optional.length > 0 && (
+        <details>
+          <summary>
+            {ru ? 'Дополнительные исключения' : 'Additional negatives'} · {selected} / {optional.length}
+          </summary>
+          <p>
+            {ru
+              ? 'Эти события не совпали ни с A, ни с B. Отметьте те, при совпадении с которыми тест должен завершиться ошибкой.'
+              : 'Neither rule matched these events. Select any that should fail the test if a future revision matches them.'}
+          </p>
+          <fieldset disabled={busy}>
+            <legend>{ru ? 'Не должны совпасть' : 'Must not match'}</legend>
+            {choices(optional.slice(0, limit), false)}
+            {optional.length > limit && (
+              <button onClick={() => setLimit(limit + 100)}>{ru ? 'Показать ещё' : 'Show more'}</button>
+            )}
+          </fieldset>
+        </details>
+      )}
       {!positive.length && (
         <p>
           {ru ? 'Укажите хотя бы одно обязательное совпадение.' : 'Keep at least one required positive.'}

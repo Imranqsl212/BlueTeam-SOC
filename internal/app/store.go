@@ -18,6 +18,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -372,13 +373,21 @@ func correlateImport(tx *sql.Tx, w, text string, accepted map[string]bool) error
 			alerts = append(alerts, model.Alert{ID: hash(encode([]string{w, e.ID, r.Digest})), EventID: e.ID, RuleID: r.ID, Revision: "A", RuleDigest: digest, Reason: tr.Reason})
 		}
 	}
-	return groupSince(tx, w, ev, alerts, f.Through)
+	return groupSince(tx, w, ev, alerts, f.Through, "")
 }
-func groupIncidents(tx *sql.Tx, w string, ev []model.Event, alerts []model.Alert) error {
-	return groupSince(tx, w, ev, alerts, 0)
-}
-func groupSince(tx *sql.Tx, w string, ev []model.Event, alerts []model.Alert, through int) error {
-	prior, err := cases(tx, w)
+
+// Only a complete device replay can withdraw cases. A file revision covers
+// just its own interval and cannot invalidate a preceding assignment.
+func groupSince(tx *sql.Tx, w string, ev []model.Event, alerts []model.Alert, through int, device string) error {
+	var prior []model.Case
+	var err error
+	if device == "" {
+		prior, err = cases(tx, w)
+	} else {
+		prior, err = readRows[model.Case](tx, `SELECT data FROM incidents WHERE w=? AND id IN (
+			SELECT case_id FROM fleet_case_risk WHERE w=? AND device=?
+		) ORDER BY id`, w, w, device)
+	}
 	if err != nil {
 		return err
 	}
@@ -402,10 +411,18 @@ func groupSince(tx *sql.Tx, w string, ev []model.Event, alerts []model.Alert, th
 			c.ID = "case-" + hash(encode([]any{c.ID, through}))[:32]
 		}
 		if old, ok := last[c.ID]; ok {
+			delete(last, c.ID)
 			c.Notes, c.Owner, c.Disposition = old.Notes, old.Owner, old.Disposition
 			c.Version = old.Version
 			if encode(c) == encode(old) {
 				continue
+			}
+			// A genuinely new match can reuse the bucket ID. Retain the
+			// withdrawn evidence in the local handoff before replacing it.
+			if old.Superseded {
+				if _, err := tx.Exec("INSERT INTO history VALUES(?,?,?,?)", w, "@superseded:"+c.ID, now(), encode(old)); err != nil {
+					return err
+				}
 			}
 			c.Version++
 		}
@@ -414,8 +431,79 @@ func groupSince(tx *sql.Tx, w string, ev []model.Event, alerts []model.Alert, th
 		}
 		changed = append(changed, c)
 	}
+	if device != "" {
+		if err := reconcileFleetCases(tx, w, prior, last, alerts); err != nil {
+			return err
+		}
+	}
 	if len(changed) == 0 {
 		return nil
 	}
 	return runAutomation(tx, w, changed)
+}
+
+// Retain the last evidence and disposition for replay, including in Team's
+// published set. Only the evidence revision changes, never an analyst decision.
+func reconcileFleetCases(tx *sql.Tx, w string, prior []model.Case, missing map[string]model.Case, alerts []model.Alert) error {
+	if len(prior) == 0 {
+		return nil
+	}
+	current := make(map[string]bool, len(alerts))
+	for _, a := range alerts {
+		current[a.ID] = true
+	}
+	var removed []string
+	for _, old := range prior {
+		if old.Superseded {
+			continue
+		}
+		start := len(removed)
+		for _, a := range old.Alerts {
+			if !current[a.ID] {
+				removed = append(removed, a.ID)
+			}
+		}
+		if _, absent := missing[old.ID]; absent {
+			old.Superseded = true
+			old.Version++
+			if _, err := tx.Exec("UPDATE incidents SET version=?,data=? WHERE w=? AND id=?", old.Version, encode(old), w, old.ID); err != nil {
+				return err
+			}
+		} else if len(removed) > start {
+			// The group still has other matches. Keep its prior evidence
+			// available even though the current case remains active.
+			old.Superseded = true
+			if _, err := tx.Exec("INSERT INTO history VALUES(?,?,?,?)", w, "@superseded:"+old.ID, now(), encode(old)); err != nil {
+				return err
+			}
+		}
+	}
+	if len(removed) == 0 {
+		return nil
+	}
+	// Attach withdrawals to the last event in this workspace batch. A
+	// catch-up page can replay several devices at the same cursor.
+	var id string
+	if err := tx.QueryRow("SELECT id FROM events WHERE w=? ORDER BY rowid DESC LIMIT 1", w).Scan(&id); err != nil {
+		return err
+	}
+	key := "@withdrawn:" + id
+	var raw string
+	err := tx.QueryRow(`SELECT data FROM history WHERE w=? AND case_id GLOB '@withdrawn:*' AND case_id=?`, w, key).Scan(&raw)
+	if err == nil {
+		var previous []string
+		if err := decode(raw, &previous); err != nil {
+			return err
+		}
+		removed = append(removed, previous...)
+		slices.Sort(removed)
+		_, err = tx.Exec("UPDATE history SET data=? WHERE w=? AND case_id=?", encode(slices.Compact(removed)), w, key)
+		return err
+	}
+	if err != sql.ErrNoRows {
+		return err
+	}
+	slices.Sort(removed)
+	_, err = tx.Exec("INSERT INTO history VALUES(?,?,?,?)", w, key, now(), encode(removed))
+	return err
 }

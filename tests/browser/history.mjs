@@ -261,6 +261,56 @@ try {
   assert.doesNotMatch(await panel.textContent(), /now-kept|now-removed|Launcher\.exe/)
   await button(page, 'Открыть доказательства').click()
   await page.getByTestId('event-prior-hit').waitFor()
+
+  // Model only the transition to historical state. The decision, notes,
+  // event bytes and hash come from the disposable Lite database above.
+  const archived = before.cases.find((c) => c.id === prior.id)
+  assert.deepEqual(archived.event_ids, ['prior-hit'])
+  assert.deepEqual(archived.notes, [note])
+  assert.equal(archived.disposition, 'benign')
+  await page.route(
+    origin + '/api/v1/state',
+    (route) => {
+      const req = route.request()
+      if (req.method() !== 'GET' || req.headers()['x-workspace'] !== w) return route.fallback()
+      return route.fulfill({
+        json: {
+          ...before,
+          cases: before.cases.filter((c) => c.id !== archived.id),
+          superseded_cases: [{ ...archived, superseded: true, version: archived.version + 1 }],
+        },
+      })
+    },
+    { times: 1 },
+  )
+  await page.goto(origin)
+  await button(page, 'Switch to English').click()
+  const queue = page.getByRole('complementary', { name: 'Incident queue' })
+  await queue.waitFor()
+  assert.equal(await queue.locator('.inv-case').count(), 2)
+  assert.doesNotMatch(await queue.innerText(), /prior-hit/)
+  await button(page.getByRole('navigation'), 'Data').click()
+  const archive = page.locator('.superseded-cases')
+  await text(archive, 'Superseded cases · 1').click()
+  await text(archive, note).waitFor()
+  assert.match(await archive.innerText(), /Prior disposition · Benign/)
+  assert.ok(!(await archive.textContent()).includes(excluded))
+  assert.equal(await archive.getByRole('textbox').count(), 0)
+  const [detail] = await Promise.all([
+    response('events/detail?id=prior-hit'),
+    text(archive, 'Original evidence · 1').click(),
+  ])
+  const { event, raw } = await detail.json()
+  assert.equal(event.workspace, w)
+  assert.equal(event.id, 'prior-hit')
+  assert.equal(raw, data.split('\n')[0])
+  await archive.locator('pre').waitFor()
+  assert.equal(await archive.locator('pre').textContent(), raw)
+  assert.ok((await archive.innerText()).includes(event.hash))
+  await button(page, 'Переключить на русский').click()
+  await text(archive, 'Отозванные инциденты · 1').waitFor()
+  await text(archive, note).waitFor()
+  assert.equal(await archive.locator('pre').textContent(), raw)
   const after = await state()
   assert.deepEqual(after.cases, before.cases)
   assert.equal(after.active_digest, before.active_digest)
@@ -269,6 +319,7 @@ try {
   console.log(
     'PASS Lite history · 2 scoped cases, 1 excluded account, 5 events · A/B removed 1, retained 1, added 0 · EN/RU',
   )
+  console.log('PASS superseded case UI · fixture state, retained note and verified Lite event · EN/RU')
 } finally {
   try {
     await browser?.close()

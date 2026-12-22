@@ -72,6 +72,9 @@ func preview(tx *sql.Tx, w, id, text string) (Preview, []model.Event, error) {
 	if err != nil {
 		return p, nil, err
 	}
+	if c.Superseded {
+		return p, nil, supersededCase
+	}
 	ev, err := evidence(tx, c)
 	if err != nil {
 		return p, nil, err

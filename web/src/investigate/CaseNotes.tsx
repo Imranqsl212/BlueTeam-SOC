@@ -88,7 +88,7 @@ function DecisionEvidence({
   )
 }
 
-function History({ id, workspace, version }: { id: string; workspace: string; version: number }) {
+export function History({ id, workspace, version }: { id: string; workspace: string; version: number }) {
   const ru = useRussian()
   const [changes, set] = useState<Decision[]>()
   const [failed, fail] = useState(false)

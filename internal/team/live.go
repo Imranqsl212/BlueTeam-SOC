@@ -305,8 +305,22 @@ func LivePage(ctx context.Context, db *sql.DB, w string, after int64, limit int)
 	if err != nil {
 		return nil, err
 	}
+	return LivePageThrough(ctx, db, w, after, head, limit)
+}
+
+// LivePageThrough reads a contiguous page through a committed position
+// supplied by LiveHead or AppendLive for this workspace. The journal is
+// append-only, so later commits cannot change this prefix. Publication
+// still checks the current head before making a projection visible.
+func LivePageThrough(ctx context.Context, db *sql.DB, w string, after, head int64, limit int) ([]LiveRecord, error) {
+	if !liveWorkspace.MatchString(w) || after < 0 || head < 0 || limit < 1 || limit > 256 {
+		return nil, ErrInvalid
+	}
 	if after > head {
 		return nil, ErrStale
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	limit = int(min(int64(limit), head-after))
 	page := make([]LiveRecord, 0, limit)

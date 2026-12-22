@@ -144,6 +144,9 @@ func (s *Store) analystAPI(r *http.Request, w, path string) (any, error) {
 			automatic, err = previousReports(tx, w, "@automatic:"+req.Case)
 			return err
 		}
+		if input.Case.Superseded {
+			return supersededCase
+		}
 		if len(input.Case.EventIDs) > 2000 {
 			return analyst.ErrScope
 		}

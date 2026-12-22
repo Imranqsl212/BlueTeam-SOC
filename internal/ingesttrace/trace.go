@@ -42,6 +42,7 @@ const (
 	PublishCheckout
 	PublishBegin
 	PublishCommit
+	RoleAdmission
 	Count
 )
 

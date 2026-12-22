@@ -51,6 +51,7 @@ var phaseNames = [ingesttrace.Count]string{
 	ingesttrace.PublishCheckout:  "publish_checkout",
 	ingesttrace.PublishBegin:     "publish_begin",
 	ingesttrace.PublishCommit:    "publish_commit",
+	ingesttrace.RoleAdmission:    "role_admission",
 }
 
 type receiverSample struct {

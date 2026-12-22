@@ -29,6 +29,7 @@ type LivePayload = {
   cursor: string
   event: EventRecord
   alerts: Alert[]
+  superseded_ids?: string[]
 }
 
 type Arrival = { at: number; alerts: number }
@@ -107,7 +108,10 @@ function parseTelemetry(frame: SSEEvent, workspace: string): LivePayload {
     !payload.event ||
     payload.event.workspace !== workspace ||
     !payload.event.id ||
-    !Array.isArray(payload.alerts)
+    !Array.isArray(payload.alerts) ||
+    (payload.superseded_ids !== undefined &&
+      (!Array.isArray(payload.superseded_ids) ||
+        payload.superseded_ids.some((id) => typeof id !== 'string' || !id)))
   )
     throw new Error('The live stream returned an invalid workspace event.')
   return payload
@@ -278,6 +282,8 @@ function OperationsSession({
                 return revoke()
               onRefresh(latest)
               const loaded = new Set(latest.cases.flatMap((c) => c.alerts.map((a) => a.id)))
+              for (const c of latest.superseded_cases || [])
+                for (const alert of c.alerts) loaded.add(alert.id)
               setLiveAlerts((current) => current.filter((a) => !loaded.has(a.id)))
             }
             failures = 0
@@ -345,10 +351,17 @@ function OperationsSession({
             if (progress === 'duplicate') return
             rememberCursor(cursorScope, frame.id)
             setConnection({ status: 'live', cursor: frame.id })
+            // A backfill can retire an alert even during catch-up. Remove pending
+            // alerts immediately and reconcile persisted totals with the server.
+            const retired = payload.superseded_ids?.length ? new Set(payload.superseded_ids) : undefined
+            if (retired) {
+              setLiveAlerts((current) => current.filter((alert) => !retired.has(alert.id)))
+              refreshHealth()
+            }
             // Catch-up may replay positions already inside the initial list.
             // Preserve receipt order and the newest health snapshot.
             if (progress === 'snapshot') return
-            const newAlerts = payload.alerts.filter((alert) => alert.id)
+            const newAlerts = payload.alerts.filter((alert) => alert.id && !retired?.has(alert.id))
             measure(at)
             setObservedAt(new Date(at).toISOString())
             setEvents((current) =>

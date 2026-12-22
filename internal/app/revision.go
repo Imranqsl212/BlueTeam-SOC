@@ -4,6 +4,7 @@ import (
 	"bluesoc/internal/access"
 	"bluesoc/internal/detect"
 	"bluesoc/internal/investigate"
+	"bluesoc/internal/model"
 	"context"
 	"database/sql"
 	"errors"
@@ -151,10 +152,21 @@ func handoff(ctx context.Context, tx *sql.Tx, w, id string) (any, error) {
 		timeline = append(timeline, obj{"id": e.ID, "ts": e.TS, "kind": e.Kind, "hash": e.Hash})
 	}
 	var history any
+	result := obj{"case": c, "timeline": timeline, "rule_sha256": hash(rule), "findings": v.Findings, "created": now(), "scope": "Local analyst handoff, contains private identifiers and notes"}
 	if sessionFor(ctx).db != nil {
 		history, err = teamHistory(ctx, tx, w, id)
 	} else {
+		if c.Source == fleetSource {
+			past, err := readRows[model.Case](tx, "SELECT data FROM history WHERE w=? AND case_id=? ORDER BY rowid", w, "@superseded:"+id)
+			if err != nil {
+				return nil, err
+			}
+			if len(past) != 0 {
+				result["superseded_evidence"] = past
+			}
+		}
 		history, err = readRows[obj](tx, `SELECT json_object('time',stamp,'decision',json(data)) FROM history WHERE w=? AND case_id=? ORDER BY rowid`, w, id)
 	}
-	return obj{"case": c, "timeline": timeline, "rule_sha256": hash(rule), "findings": v.Findings, "history": history, "created": now(), "scope": "Local analyst handoff, contains private identifiers and notes"}, err
+	result["history"] = history
+	return result, err
 }

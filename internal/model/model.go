@@ -45,4 +45,5 @@ type Case struct {
 	Owner       string   `json:"owner"`
 	Disposition string   `json:"disposition"`
 	Notes       []string `json:"notes"`
+	Superseded  bool     `json:"superseded,omitempty"`
 }

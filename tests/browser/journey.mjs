@@ -512,7 +512,7 @@ async function revisions() {
   assert.match(await coverage.innerText(), /5 of 8 stored/)
   assert.deepEqual(await coverage.locator('tbody td').allTextContents(), ['5', '0', '0'])
   assert.match(await coverage.innerText(), /Rule matches · 3/)
-  assert.match(await coverage.innerText(), /Verified techniques\s+0/)
+  assert.match(await coverage.innerText(), /Recognized ATT&CK IDs\s+0/)
   await coverage.locator('summary').click()
   const modes = page.getByRole('article', { name: 'Local investigation mode' })
   const picker = modes.getByLabel('Mode for this workspace')
@@ -602,6 +602,13 @@ async function comparison() {
   const dialog = page.getByRole('dialog', { name: 'Review expectations' })
   await dialog.waitFor()
   assert.equal(await dialog.getByRole('checkbox', { checked: true }).count(), 3)
+  const optional = dialog.locator('details')
+  await optional.locator('summary').click()
+  const extra = optional.getByRole('checkbox', { name: 'e05' })
+  await extra.check()
+  assert.match(await optional.innerText(), /Additional negatives · 1 \/ 5/)
+  await extra.uncheck()
+  assert.equal(await dialog.getByRole('checkbox', { checked: true }).count(), 3)
   await button('Confirm & save').click()
 }
 
@@ -641,6 +648,16 @@ async function reopen() {
   await button('Tests').click()
   await button('Run test').click()
   await see('Passed · e06')
+  await page.getByText('Try a revision', { exact: true }).click()
+  const draft = page.getByLabel('Draft rule')
+  await draft.fill(
+    (await draft.inputValue())
+      .replace(/^ *ParentImage\|endswith: .+$/m, '')
+      .replace(/Image\|endswith: (.+)/, "Image|endswith: [$1, 'SheetViewer.exe']"),
+  )
+  await button('Test draft').click()
+  await see('Unexpected · e03, e04')
+  await see('Unlabeled matches do not affect the result · e05')
 }
 
 async function dropIndependentJSONL() {

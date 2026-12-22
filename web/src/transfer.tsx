@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Download, UploadCloud, X, FlaskConical, Play } from 'lucide-react'
 import { request, type State, type Test } from './api'
 import { permissions } from './investigate/permissions'
+import { unlabeledMatches } from './rules/comparison'
 export function Dialog({
   title,
   children,
@@ -290,7 +291,7 @@ function ExportDialog({ id, close }: { id: string; close: () => void }) {
         setPreview({ data, formatted: JSON.stringify(bundle, null, 2), positive, negative })
       })
       .catch((e) => {
-        if (!controller.signal.aborted) error(String(e))
+        if (!controller.signal.aborted) error(e instanceof Error ? e.message : String(e))
       })
     return () => controller.abort()
   }, [id])
@@ -304,29 +305,41 @@ function ExportDialog({ id, close }: { id: string; close: () => void }) {
   }
   return (
     <Dialog title={ru ? 'Проверка обезличенного экспорта' : 'Review sanitized export'} close={close}>
-      {preview && (
-        <p>
-          {ru ? 'Тест сохранён. Обязательные совпадения' : 'Regression saved. Required matches'} ·{' '}
-          {preview.positive.join(', ')}. {ru ? 'Исключённые совпадения' : 'Excluded matches'} ·{' '}
-          {preview.negative.join(', ') || (ru ? 'нет' : 'none')}.
-        </p>
-      )}
-      <p>
-        {ru
-          ? 'Исходные журналы, заметки, имена узлов и пользователей исключены. Перед загрузкой проверьте отметки UTC, имена программ, правило и ID событий.'
-          : 'Raw logs, notes and original host and user names are excluded. Review UTC times, executable names, rule and event IDs before downloading.'}
-      </p>
       {err ? (
-        <p role="alert">{err}</p>
+        <div role="alert">
+          <strong>
+            {ru ? 'Тест сохранён. Экспорт недоступен.' : 'Regression saved. Export unavailable.'}
+          </strong>
+          <p>{err}</p>
+          <p>
+            {ru
+              ? 'Закройте окно и откройте раздел «Тесты», чтобы запустить сохранённый тест в этой рабочей области.'
+              : 'Close this dialog and open Tests to run the saved regression in this workspace.'}
+          </p>
+        </div>
       ) : preview ? (
         <>
+          <p>
+            {ru ? 'Тест сохранён. Обязательные совпадения' : 'Regression saved. Required matches'} ·{' '}
+            {preview.positive.join(', ')}. {ru ? 'Исключённые совпадения' : 'Excluded matches'} ·{' '}
+            {preview.negative.join(', ') || (ru ? 'нет' : 'none')}.
+          </p>
+          <p>
+            {ru
+              ? 'Исходные журналы, заметки, имена узлов и пользователей исключены. Перед загрузкой проверьте отметки UTC, имена программ, правило и ID событий.'
+              : 'Raw logs, notes and original host and user names are excluded. Review UTC times, executable names, rule and event IDs before downloading.'}
+          </p>
           <pre>{preview.formatted}</pre>
           <button className="primary" onClick={() => download(preview.data)}>
             <Download size={15} /> {ru ? 'Скачать пакет' : 'Download bundle'}
           </button>
         </>
       ) : (
-        <p>{ru ? 'Проверяем обезличенные данные…' : 'Verifying the sanitized result…'}</p>
+        <p role="status">
+          {ru
+            ? 'Тест сохранён. Проверяем обезличенные данные…'
+            : 'Regression saved. Checking the sanitized export…'}
+        </p>
       )}
     </Dialog>
   )
@@ -377,6 +390,7 @@ function SavedTest({
     }
   }
   const report = result?.report
+  const unlabeled = report ? unlabeledMatches(report.matches, test) : []
   return (
     <article className="saved-test">
       <div className="spread">
@@ -423,6 +437,14 @@ function SavedTest({
             {!!report.unexpected.length && (
               <div>
                 {ru ? 'Лишние совпадения' : 'Unexpected'} · {report.unexpected.join(', ')}
+              </div>
+            )}
+            {!!unlabeled.length && (
+              <div>
+                {ru
+                  ? 'Совпадения без метки не влияют на результат'
+                  : 'Unlabeled matches do not affect the result'}{' '}
+                · {unlabeled.join(', ')}
               </div>
             )}
           </div>

@@ -72,7 +72,22 @@ func (s *Store) state(tx *sql.Tx, w string, ctx context.Context) (any, error) {
 	if s.fleet != nil && slices.Contains(spaces, s.fleet.workspace) {
 		fleetWorkspace = s.fleet.workspace
 	}
+	// Resolve shared evidence versions and decisions before separating the
+	// historical records from the current queue.
+	var superseded []model.Case
+	active := cs[:0]
+	for _, c := range cs {
+		if c.Superseded {
+			superseded = append(superseded, c)
+		} else {
+			active = append(active, c)
+		}
+	}
+	cs = active
 	result := obj{"fleet_workspace": fleetWorkspace, "profile": profile, "actor": actor, "local_model": s.modelName(w, role), "active_digest": r.Digest, "can_create": access.MayCreate(ctx), "role": role, "minutes": minutes, "workspace": w, "workspaces": spaces, "source": src, "cases": cs, "count": n, "title": r.Title, "rule_a": a, "rule_b": b, "tests": tests, "summary": json.RawMessage(raw)}
+	if len(superseded) != 0 {
+		result["superseded_cases"] = superseded
+	}
 	if s.liveWorkspace == w && s.teamDB != nil {
 		result["team_live"] = true
 	}
@@ -94,6 +109,7 @@ func body(r *http.Request, v any) error {
 
 var createDenied = errors.New("creating a workspace requires a global administrator")
 var stale = errors.New("case changed, reload before saving")
+var supersededCase = errors.New("case superseded by a Fleet replay, open the historical evidence instead")
 
 // needsDisclosureReauthorization identifies operations whose response exposes
 // evidence or a credential, including the result of a saved analyst run or
@@ -141,6 +157,9 @@ func patch(tx *sql.Tx, w, id string, r *http.Request) (any, error) {
 	c, err := caseByID(tx, w, id)
 	if err != nil {
 		return nil, err
+	}
+	if c.Superseded {
+		return nil, supersededCase
 	}
 	if c.Version != req.Version {
 		return nil, stale
@@ -354,7 +373,9 @@ func (s *Store) dispatch(tx *sql.Tx, r *http.Request, w string) (any, error) {
 			if err != nil {
 				return nil, err
 			}
-			return investigate.Snapshot(ev, c.Alerts, cutoff), nil
+			view := investigate.Snapshot(ev, c.Alerts, cutoff)
+			view.Superseded = c.Superseded
+			return view, nil
 		}
 	}
 	return nil, sql.ErrNoRows
@@ -506,7 +527,7 @@ func (s *Store) Handler(host string, static http.Handler) http.Handler {
 			fail(503, err.Error())
 		case errors.Is(err, team.ErrStale) && strings.HasPrefix(r.URL.Path, "/api/v1/team/"):
 			fail(409, "This preview or access record has changed. Refresh before confirming again.")
-		case errors.Is(err, stale), errors.Is(err, team.ErrStale):
+		case errors.Is(err, stale), errors.Is(err, team.ErrStale), errors.Is(err, supersededCase):
 			fail(409, err.Error())
 		case ctx.Err() != nil && (err != nil || readOnlyDisclosure):
 			fail(408, "operation cancelled or timed out")

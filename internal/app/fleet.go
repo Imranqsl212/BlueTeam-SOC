@@ -102,6 +102,9 @@ func (s *Store) enableFleet(ctx context.Context, dir, workspace, host, origin, r
 			if err == nil {
 				err = installFleetAggregates(tx, workspace)
 			}
+			if err == nil && (s.liveWorkspace == "" || n != 0) {
+				err = reconcileLegacyFleet(tx, workspace)
+			}
 			return err
 		})
 		return link, deny, err
@@ -760,5 +763,5 @@ func correlateDevice(tx *sql.Tx, w, rule, device string) error {
 			})
 		}
 	}
-	return groupIncidents(tx, w, evidence, alerts)
+	return groupSince(tx, w, evidence, alerts, 0, device)
 }

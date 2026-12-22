@@ -20,9 +20,10 @@ var (
 )
 
 type LiveEvent struct {
-	Cursor string        `json:"cursor"`
-	Event  model.Event   `json:"event"`
-	Alerts []model.Alert `json:"alerts"`
+	Cursor        string        `json:"cursor"`
+	Event         model.Event   `json:"event"`
+	Alerts        []model.Alert `json:"alerts"`
+	SupersededIDs []string      `json:"superseded_ids,omitempty"`
 }
 
 type LiveOptions struct {
@@ -196,7 +197,12 @@ func (s *Store) LiveCursor(ctx context.Context, workspace string) (string, error
 }
 
 func (s *Store) readLiveBatch(ctx context.Context, workspace string, after int64, limit int) ([]LiveEvent, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT rowid,data FROM events WHERE w=? AND rowid>? ORDER BY rowid LIMIT ?`, workspace, after, limit)
+	withdrawals := "NULL"
+	if strings.HasPrefix(workspace, "fleet-") {
+		withdrawals = `(SELECT h.data FROM history h WHERE h.w=events.w
+			AND h.case_id GLOB '@withdrawn:*' AND h.case_id='@withdrawn:'||events.id)`
+	}
+	rows, err := s.DB.QueryContext(ctx, `SELECT rowid,data,`+withdrawals+` FROM events WHERE w=? AND rowid>? ORDER BY rowid LIMIT ?`, workspace, after, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -205,7 +211,8 @@ func (s *Store) readLiveBatch(ctx context.Context, workspace string, after int64
 		var cursor int64
 		var raw string
 		var event model.Event
-		if err := rows.Scan(&cursor, &raw); err != nil {
+		var removed sql.NullString
+		if err := rows.Scan(&cursor, &raw, &removed); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -213,7 +220,14 @@ func (s *Store) readLiveBatch(ctx context.Context, workspace string, after int64
 			rows.Close()
 			return nil, err
 		}
-		items = append(items, LiveEvent{Cursor: encodeLiveCursor(cursor, raw), Event: event, Alerts: []model.Alert{}})
+		item := LiveEvent{Cursor: encodeLiveCursor(cursor, raw), Event: event, Alerts: []model.Alert{}}
+		if removed.Valid {
+			if err := decode(removed.String, &item.SupersededIDs); err != nil {
+				rows.Close()
+				return nil, err
+			}
+		}
+		items = append(items, item)
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()
@@ -259,7 +273,9 @@ func (s *Store) liveCases(ctx context.Context, workspace string) ([]model.Case, 
 		if err := decode(raw, &c); err != nil {
 			return nil, fmt.Errorf("decode live case: %w", err)
 		}
-		out = append(out, c)
+		if !c.Superseded {
+			out = append(out, c)
+		}
 	}
 	return out, rows.Err()
 }

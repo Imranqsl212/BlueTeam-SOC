@@ -132,11 +132,13 @@ func automation(tx *sql.Tx, w string, r *http.Request) (any, error) {
 		return currentTriage(r.Context(), tx, w, mode)
 	}
 
+	// Malformed records still count toward the review budget and fail closed.
+	const current = ` FROM incidents WHERE w=? AND CASE WHEN json_valid(data) THEN json_extract(data,'$.superseded') END IS NOT 1`
 	var total int
-	if err = tx.QueryRow("SELECT count(*) FROM incidents WHERE w=?", w).Scan(&total); err != nil {
+	if err = tx.QueryRow("SELECT count(*)"+current, w).Scan(&total); err != nil {
 		return nil, err
 	}
-	rows, err := tx.Query(`SELECT id,version FROM incidents WHERE w=?
+	rows, err := tx.Query("SELECT id,version"+current+`
 	ORDER BY CASE WHEN json_valid(data) THEN json_extract(data,'$.start') END DESC,id LIMIT ?`, w, triageCaseLimit)
 	if err != nil {
 		return nil, err

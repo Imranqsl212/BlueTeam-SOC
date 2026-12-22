@@ -22,6 +22,9 @@ CREATE TABLE IF NOT EXISTS fleet_totals (
  w TEXT PRIMARY KEY REFERENCES spaces(w) ON DELETE CASCADE,
  events INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS fleet_reconciled (
+ w TEXT PRIMARY KEY REFERENCES fleet_totals(w) ON DELETE CASCADE
+);
 CREATE TABLE IF NOT EXISTS fleet_commits (
  w TEXT PRIMARY KEY REFERENCES fleet_totals(w) ON DELETE CASCADE,
  commits INTEGER NOT NULL, last_commit TEXT NOT NULL
@@ -44,6 +47,7 @@ CREATE TABLE IF NOT EXISTS fleet_case_risk (
  PRIMARY KEY(w,case_id,device)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS fleet_risk_device ON fleet_case_risk(w,device,end,start);
+CREATE INDEX IF NOT EXISTS fleet_withdrawals ON history(w,case_id) WHERE case_id GLOB '@withdrawn:*';
 CREATE INDEX IF NOT EXISTS fleet_kind_time ON events(w,json_extract(data,'$.kind'),ts,id)
  WHERE w GLOB 'fleet-*';
 CREATE INDEX IF NOT EXISTS fleet_timeline ON events(w,substr(id,1,32),ts,length(id),id,json_extract(data,'$.kind'))
@@ -84,12 +88,42 @@ const fleetCaseRisk = `
 INSERT INTO fleet_case_risk(w,case_id,device,start,end,alerts,weight)
  SELECT c.w,c.id,substr(json_extract(a.value,'$.event_id'),1,32),
         unixepoch(json_extract(c.data,'$.start')),unixepoch(json_extract(c.data,'$.end')),
-        CASE WHEN json_extract(c.data,'$.disposition') IN ('benign','closed') THEN 0 ELSE count(*) END,
-        CASE WHEN json_extract(c.data,'$.disposition') IN ('benign','closed') THEN 0
+        CASE WHEN json_extract(c.data,'$.superseded') OR json_extract(c.data,'$.disposition') IN ('benign','closed') THEN 0 ELSE count(*) END,
+        CASE WHEN json_extract(c.data,'$.superseded') OR json_extract(c.data,'$.disposition') IN ('benign','closed') THEN 0
              ELSE sum(coalesce(json_extract(a.value,'$.weight'),0)) END
  FROM incidents AS c,json_each(c.data,'$.alerts') AS a WHERE `
 
 const riskGroup = " GROUP BY c.w,c.id,3;"
+
+// An older receiver may already have retained alerts that a late delivery
+// disproved. Replay just the devices with behavioral cases once. The marker
+// commits with the corrected incidents, so a failed upgrade can be retried.
+func reconcileLegacyFleet(tx *sql.Tx, w string) error {
+	result, err := tx.Exec("INSERT OR IGNORE INTO fleet_reconciled VALUES(?)", w)
+	if err != nil {
+		return err
+	}
+	if n, err := result.RowsAffected(); err != nil || n == 0 {
+		return err
+	}
+	devices, err := readRows[string](tx, `SELECT DISTINCT json_quote(r.device)
+		FROM fleet_case_risk r JOIN incidents c ON c.w=r.w AND c.id=r.case_id
+		WHERE r.w=? AND json_extract(c.data,'$.alerts[0].revision') GLOB 'behavior/*'
+		ORDER BY 1`, w)
+	if err != nil || len(devices) == 0 {
+		return err
+	}
+	var rule string
+	if err := tx.QueryRow("SELECT a FROM spaces WHERE w=?", w).Scan(&rule); err != nil {
+		return err
+	}
+	for _, device := range devices {
+		if err := correlateDevice(tx, w, rule, device); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 func installFleetAggregates(tx *sql.Tx, w string) error {
 	if _, err := tx.Exec(fleetProjection); err != nil {
@@ -103,10 +137,22 @@ func installFleetAggregates(tx *sql.Tx, w string) error {
 		{"update", "UPDATE OF data", ` AND (
 			(json_extract(OLD.data,'$.disposition') IN ('closed','benign')) IS NOT
 			(json_extract(NEW.data,'$.disposition') IN ('closed','benign'))
+			OR json_extract(OLD.data,'$.superseded') IS NOT json_extract(NEW.data,'$.superseded')
 			OR json_extract(OLD.data,'$.alerts') IS NOT json_extract(NEW.data,'$.alerts')
 			OR json_extract(OLD.data,'$.start') IS NOT json_extract(NEW.data,'$.start')
 			OR json_extract(OLD.data,'$.end') IS NOT json_extract(NEW.data,'$.end'))`},
 	} {
+		// Replace pre-withdrawal triggers once, within the pairing transaction.
+		var legacy bool
+		if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='trigger'
+			AND name=? AND instr(sql,'$.superseded')=0)`, "fleet_case_"+op.name).Scan(&legacy); err != nil {
+			return err
+		}
+		if legacy {
+			if _, err := tx.Exec("DROP TRIGGER fleet_case_" + op.name); err != nil {
+				return err
+			}
+		}
 		stmt := `CREATE TRIGGER IF NOT EXISTS fleet_case_` + op.name + ` AFTER ` + op.event + ` ON incidents
 		WHEN NEW.w GLOB 'fleet-*' AND EXISTS (SELECT 1 FROM fleet_totals WHERE w=NEW.w)` + op.condition + `
 		BEGIN
@@ -255,7 +301,7 @@ func readFleetPage(ctx context.Context, tx *sql.Tx, w string, byID map[string]*f
 		return team.ErrDenied
 	}
 	for _, c := range cs {
-		if c.Disposition == "benign" || c.Disposition == "closed" {
+		if c.Superseded || c.Disposition == "benign" || c.Disposition == "closed" {
 			continue
 		}
 		for _, a := range c.Alerts {

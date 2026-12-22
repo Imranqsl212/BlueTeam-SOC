@@ -64,7 +64,8 @@ func (s *Store) ingestionHealthReport(ctx context.Context, workspace string, rec
 		}
 		report.Cursor = encodeLiveCursor(rowID, raw)
 	}
-	if err := tx.QueryRowContext(ctx, `SELECT coalesce(sum(json_array_length(json_extract(data,'$.alerts'))),0) FROM incidents WHERE w=?`, workspace).Scan(&report.AlertCount); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT coalesce(sum(json_array_length(json_extract(data,'$.alerts'))),0)
+		FROM incidents WHERE w=? AND json_extract(data,'$.superseded') IS NOT 1`, workspace).Scan(&report.AlertCount); err != nil {
 		return report, err
 	}
 	var lines sql.NullInt64

@@ -116,20 +116,29 @@ func TestHotReplay(t *testing.T) {
 	if os.Getenv("BLUE_SOC_TEAMLOAD_HOT_REPLAY") != "1" {
 		t.Skip("set BLUE_SOC_TEAMLOAD_HOT_REPLAY=1 for a private minute-54 diagnostic")
 	}
-	replayMinute(t, hotReplayStart, 130950)
+	replayWindow(t, hotReplayStart, 130950, replaySpan)
 }
 
 func TestQueueReplay(t *testing.T) {
 	if os.Getenv("BLUE_SOC_TEAMLOAD_QUEUE_REPLAY") != "1" {
 		t.Skip("set BLUE_SOC_TEAMLOAD_QUEUE_REPLAY=1 for a private minute-30 diagnostic")
 	}
-	replayMinute(t, queueReplayStart, 72750)
+	replayWindow(t, queueReplayStart, 72750, replaySpan)
 }
 
-// Measure one minute of the real schedule on a populated disposable store.
+// The last minute of the 35:04 stop straddled a heartbeat boundary.
+// Include both sides with the same three senders and all 60 subscribers.
+func TestAdmissionReplay(t *testing.T) {
+	if os.Getenv("BLUE_SOC_TEAMLOAD_ADMISSION_REPLAY") != "1" {
+		t.Skip("set BLUE_SOC_TEAMLOAD_ADMISSION_REPLAY=1 for a private minute 34–36 diagnostic")
+	}
+	replayWindow(t, 34*60, 82450, 2*replaySpan)
+}
+
+// Measure a contiguous window of the real schedule on a populated disposable store.
 // The preloaded prefix is a fixture, never timed delivery or a substitute
 // for the full network and soak profiles.
-func replayMinute(t *testing.T, replayStart, hotPrefix int) {
+func replayWindow(t *testing.T, replayStart, hotPrefix, seconds int) {
 	offset := time.Duration(replayStart) * time.Second
 	p := soakTeam()
 	if preflight() != nil || available() < p.Disk+diskReserve {
@@ -139,7 +148,7 @@ func replayMinute(t *testing.T, replayStart, hotPrefix int) {
 	defer debug.SetMemoryLimit(debug.SetMemoryLimit(p.heapLimit()))
 	started := time.Now()
 	out := object{"scope": "Diagnostic only. Seeded journal with production projection catch-up, then paced mTLS and HTTP with resumed SSE. No prior network timing, load history, or full-profile credit.",
-		"window_start_s": replayStart, "window_end_s": replayStart + replaySpan, "build": build()}
+		"window_start_s": replayStart, "window_end_s": replayStart + seconds, "build": build()}
 	if path := os.Getenv("BLUE_SOC_TEAMLOAD_HOT_REPORT"); path != "" {
 		if !filepath.IsAbs(path) || privatefs.CheckDir(filepath.Dir(path)) != nil {
 			t.Fatal("report requires an absolute path in a private directory")
@@ -232,9 +241,9 @@ func replayMinute(t *testing.T, replayStart, hotPrefix int) {
 		t.Fatal(err)
 	}
 
-	batches := networkSchedule(replayStart + replaySpan)
+	batches := networkSchedule(replayStart + seconds)
 	preload := replayStart*rate + replayStart/60*spaces*devicesPerSpace
-	const measured = replaySpan*rate + replaySpan/60*spaces*devicesPerSpace
+	measured := seconds*rate + seconds/60*spaces*devicesPerSpace
 	if err := prepareRows(nodes, batches, preload+measured); err != nil {
 		t.Fatal(err)
 	}
@@ -276,7 +285,7 @@ func replayMinute(t *testing.T, replayStart, hotPrefix int) {
 		if counts[i] != eventQuota(replayStart, i)+replayStart/60*devicesPerSpace {
 			t.Fatal("unexpected preload count", i)
 		}
-		if _, err := planSubscription(n, replayStart+replaySpan, i); err != nil {
+		if _, err := planSubscription(n, replayStart+seconds, i); err != nil {
 			t.Fatal(err)
 		}
 		// Exercise the normal startup path against an unprojected journal.
@@ -317,7 +326,7 @@ func replayMinute(t *testing.T, replayStart, hotPrefix int) {
 	out["setup_ms"] = milliseconds(time.Since(started))
 	t.Logf("diagnostic setup rows=%d hot=%d preload_batches=%d setup_ms=%v", total, counts[0], boundary, out["setup_ms"])
 	finishPools := sampleDeliveryPools(c.db, nodes)
-	err = networkWindow(ctx, replaySpan, nodes, batches, out, offset)
+	err = networkWindow(ctx, seconds, nodes, batches, out, offset)
 	out["postgres_pool"], out["sqlite_pool"] = finishPools()
 	if err != nil {
 		if queues, ok := out["delivery_queues"].([spaces]deliveryQueue); ok {
@@ -326,7 +335,7 @@ func replayMinute(t *testing.T, replayStart, hotPrefix int) {
 	}
 	finish(err == nil)
 	out["streams"] = streamReport(feeds, measured*streamsPerSpace)
-	t.Logf("paced window [%d,%d) events=%v health=%v actions=%v receipt=%v interactions=%v", replayStart, replayStart+replaySpan,
+	t.Logf("paced window [%d,%d) events=%v health=%v actions=%v receipt=%v interactions=%v", replayStart, replayStart+seconds,
 		out["accepted_events"], out["accepted_health_records"], out["completed_interactions"], out["mtls_batch_receipt"], out["interactions"])
 	if err != nil {
 		out["reason"] = err.Error()

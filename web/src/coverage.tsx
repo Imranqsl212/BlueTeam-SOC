@@ -77,7 +77,7 @@ function Summary({ data }: { data: Report }) {
           <dd>{data.attack_references}</dd>
         </div>
         <div>
-          <dt>Verified techniques</dt>
+          <dt>Recognized ATT&amp;CK IDs</dt>
           <dd>{data.verified_techniques}</dd>
         </div>
       </dl>
@@ -85,9 +85,9 @@ function Summary({ data }: { data: Report }) {
         Executable revisions include supported previews. Only the active rule runs on import.
         {data.skipped_revisions > 0 &&
           ' Excluded unsupported or mismatched revisions · ' + data.skipped_revisions + '.'}{' '}
-        Saved tests count frozen expectations. This check does not rerun tests. Verification checks
-        active rule IDs against a limited local ATT&amp;CK catalog. It does not validate detection
-        effectiveness.
+        Saved tests count frozen expectations. This check does not rerun tests. Recognized IDs are tags
+        from the active rule found in the local ATT&amp;CK catalog. A catalog match alone cannot
+        establish detection effectiveness.
       </p>
       {data.techniques?.length > 0 && (
         <ul>

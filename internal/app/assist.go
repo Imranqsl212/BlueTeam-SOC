@@ -82,6 +82,9 @@ var runKey = regexp.MustCompile(`^[a-zA-Z0-9_-]{12,64}$`)
 
 func briefFor(c model.Case, events []model.Event) (localBrief, error) {
 	result := localBrief{}
+	if c.Superseded {
+		return result, supersededCase
+	}
 	if len(events) == 0 || len(c.Alerts) == 0 || len(events) != len(c.EventIDs) {
 		return result, missingProof
 	}

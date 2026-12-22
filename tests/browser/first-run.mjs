@@ -1,12 +1,13 @@
 // Run with node tests/browser/first-run.mjs [binary] [chromium|firefox|webkit].
 // Uses temporary, isolated homes. No network apart from the loopback app.
 import { chromium, firefox, webkit } from 'playwright-core'
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 process.umask(0o077)
 const binary = resolve(process.argv[2] || 'bin/bluesoc')
@@ -37,7 +38,9 @@ async function boot(home, receiver, indexed) {
     if (receiver !== 'fleet-main') args.push('-fleet-workspace', receiver)
     if (indexed) args.push('-fleet-indexed')
   }
-  const proc = spawn(binary, args, {
+  const win = process.platform === 'win32'
+  if (win) args.push('-control', 'ctl.sock')
+  const opts = {
     cwd: home,
     stdio: ['ignore', 'pipe', 'pipe'],
     env: {
@@ -51,12 +54,25 @@ async function boot(home, receiver, indexed) {
       TEMP: home,
       ...(process.platform === 'win32' ? { SystemRoot: process.env.SystemRoot } : {}),
     },
-  })
+  }
+  const proc = spawn(binary, args, opts)
   const done = once(proc, 'exit')
   async function stop() {
-    if (proc.exitCode === null && proc.signalCode === null) proc.kill('SIGTERM')
     const timer = setTimeout(() => proc.kill('SIGKILL'), 6500)
     try {
+      if (proc.exitCode === null && proc.signalCode === null) {
+        // On Windows SIGTERM terminates the process without running the Go
+        // shutdown handlers. Use the same private control socket as lite.ps1.
+        if (win) {
+          const stop = spawnSync(binary, ['stop', '-control', 'ctl.sock'], {
+            ...opts,
+            timeout: 6000,
+          })
+          if (stop.status !== 0) proc.kill('SIGKILL')
+          await done
+          assert.equal(stop.status, 0, 'Lite control socket did not acknowledge shutdown')
+        } else proc.kill('SIGTERM')
+      }
       assert.equal((await done)[0], 0)
     } finally {
       clearTimeout(timer)
@@ -346,6 +362,36 @@ async function check({ ru, width, height, zoom, receiver, indexed = false }) {
     await page.getByTestId('event-e08').waitFor()
     await key('Tests', 'Тесты')
     await run()
+
+    // Follow the README after the saved test has survived a restart.
+    const workspace = page.getByRole('combobox', {
+      name: tr('Workspace', 'Рабочее пространство'),
+      exact: true,
+    })
+    assert.equal(await workspace.inputValue(), 'demo-third-export')
+    await key('Import', 'Импорт')
+    const importDialog = page.getByRole('dialog', {
+      name: tr('Import evidence', 'Импорт доказательств'),
+      exact: true,
+    })
+    await importDialog.getByText(tr('Choose a file', 'Выберите файл'), { exact: true }).waitFor()
+    const fixture = fileURLToPath(new URL('../../testdata/held-out/events.jsonl', import.meta.url))
+    await importDialog.locator('#import-file').setInputFiles(fixture)
+    const format = importDialog.getByLabel(tr('Input format', 'Формат данных'))
+    assert.equal(await format.inputValue(), 'jsonl')
+    assert.equal(await format.locator('option:checked').textContent(), 'Blue SOC JSONL')
+    stage = 'Import held-out JSONL'
+    await button('Import events', 'Импортировать события').click()
+    await importDialog.waitFor({ state: 'hidden' })
+    assert.match(await workspace.inputValue(), /^local-/)
+    await key('Data', 'Данные')
+    await text('local-file · 10 stored events', 'local-file · Событий в хранилище — 10').waitFor()
+    await text(
+      'Last import · 10 accepted · 1 duplicates · 0 conflicts · 0 invalid',
+      'Последний импорт · принято 10 · повторов 1 · конфликтов 0 · ошибок 0',
+    ).waitFor()
+    assert.equal((await state()).count, 8, 'The sample workspace must remain unchanged')
+
     assert.deepEqual(external, [])
     assert.deepEqual(errors, [])
     assert.equal(
@@ -361,7 +407,7 @@ async function check({ ru, width, height, zoom, receiver, indexed = false }) {
       label,
       '8 rows, 3 alerts, rule 3→1, missed e06, restore, restart, no external requests, no model. First pass',
       elapsed,
-      'ms',
+      'ms. README JSONL import in a new workspace, 10 accepted, 1 duplicate.',
     )
   } catch (err) {
     console.log('FAIL', label, stage, err.message.split('\n')[0].slice(0, 180))

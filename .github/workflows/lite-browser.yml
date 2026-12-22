@@ -1,0 +1,52 @@
+name: Browser journeys on released Lite packages
+
+'on':
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser:
+    name: Published browser check / ${{ matrix.target }}
+    if: github.ref == 'refs/heads/main'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+          - runner: windows-2025
+            target: windows-amd64
+          - runner: ubuntu-24.04
+            target: linux-amd64
+          - runner: macos-15-intel
+            target: darwin-amd64
+          - runner: ubuntu-24.04-arm
+            target: linux-arm64
+          - runner: macos-15
+            target: darwin-arm64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.16.0'
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Install the pinned browser builds with Linux libraries
+        if: runner.os == 'Linux'
+        run: node node_modules/playwright-core/cli.js install --with-deps chromium firefox webkit
+      - name: Install the pinned browser builds
+        if: runner.os != 'Linux'
+        run: node node_modules/playwright-core/cli.js install chromium firefox webkit
+      - name: Check offline demo and packaged Lite in three browser engines
+        env:
+          EXPECTED_TARGET: ${{ matrix.target }}
+        run: node tests/browser/release.mjs --online

@@ -61,6 +61,7 @@ test: web
 	go test -p 2 ./...
 	node --test web/src/*.test.mjs web/src/*/*.test.mjs
 	node --test ops/local/fixture-model.test.mjs tests/fleetlab/setup-inputs.test.mjs
+	node --test tests/community/*.test.mjs
 package: build
 	node ops/local/package.mjs
 release-check:
@@ -105,6 +106,7 @@ ifneq ($(CORE_ONLY),1)
 	node ops/local/smoke.mjs
 endif
 	npm run browser
+	node tests/browser/static-demo.mjs
 verify-team:
 	sh ops/team/check.sh
 verify-profiles: build

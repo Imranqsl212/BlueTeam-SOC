@@ -1,5 +1,7 @@
 # Contributing to Blue SOC
 
+[Choose a first issue](docs/contribute/README.md) in Go, JavaScript, documentation or rule writing. Each task includes an example and a focused check.
+
 Start with one decision an analyst needs to make. A small case with a known expected result is often enough to show what should change. Work in a fresh checkout under a private account. Use original synthetic data, disposable directories and loopback services. Keep access to real endpoints, provider accounts and production data out of contributor tests.
 
 For a confidential concern, follow [private reporting instructions](SECURITY.md#reporting-a-concern). For routine reports, use the [bug](.github/ISSUE_TEMPLATE/bug.yml), [connector](.github/ISSUE_TEMPLATE/connector.yml) or [feature](.github/ISSUE_TEMPLATE/feature.yml) form. Give the component, version or commit, expected result and shortest safe reproduction. Include enough detail for someone else to repeat it with no account or private files. Read our [code of conduct](CODE_OF_CONDUCT.md) before participating.

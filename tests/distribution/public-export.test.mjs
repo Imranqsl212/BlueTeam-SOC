@@ -74,6 +74,13 @@ test('private paths, unknown blobs and key markers are blocked without echoing c
     'web/dist/app.js',
   ])
     assert.throws(() => classify(path))
+  const gif = readFileSync('docs/screenshots/walkthrough.gif')
+  assert.doesNotThrow(() => validateContent('docs/screenshots/walkthrough.gif', gif))
+  assert.throws(() => validateContent('docs/screenshots/unreviewed.gif', gif), /binary_content/)
+  assert.throws(
+    () => validateContent('docs/screenshots/walkthrough.gif', gif.subarray(0, 12)),
+    /invalid_animation/,
+  )
   const video = Buffer.from('000000206674797069736f6d0000020069736f6d69736f32617663316d703431', 'hex')
   assert.doesNotThrow(() => validateContent('docs/screenshots/case.mp4', video))
   assert.throws(() => validateContent('docs/screenshots/unapproved.mp4', video), /binary_content/)

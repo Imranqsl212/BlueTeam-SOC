@@ -1,5 +1,7 @@
 # Blue SOC Lite quickstart
 
+[Explore one synthetic case in your browser](https://imranqsl212.github.io/BlueTeam-SOC/) or [install Lite without a compiler](../lite-preview.md). The source instructions below use a different data directory.
+
 Start with the [source setup](../../README.md#run-the-demo) or [watch the walkthrough](../screenshots/case.mp4). Save one required match and two exclusions as a test, then see what happens when a rule edit misses that match.
 
 Lite listens on IPv4 loopback. Use a private, writable folder on a trusted computer. Any local process that can reach the default service can access its workspaces. Keep the console port private. Protect `.data/lite.db`, which holds original records, normalized events, decisions and tests.

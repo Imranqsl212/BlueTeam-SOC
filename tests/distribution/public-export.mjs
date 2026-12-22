@@ -69,6 +69,7 @@ const required = [
   'web/src/main.tsx',
 ]
 const special = new Set([
+  'docs/demo/index.html',
   ...required,
   '.gitignore',
   '.gitattributes',
@@ -102,14 +103,14 @@ const omit = new Set([
   'tests/evaluation/observatory-results.json',
 ])
 
-// These 50 reviewed Git blobs include only the established synthetic fixtures,
+// These 51 reviewed Git blobs include only the established synthetic fixtures,
 // public documentation captures and benchmark. Check their inventory *before*
 // archive reads content. A changed, added or removed member needs a new review.
 const reviewed = (name) =>
   /^(docs\/(screenshots\/|contributing\/testdata\/|benchmark\.txt$)|internal\/(app\/lessons|readers\/testdata)\/|ops\/(artifacts\/example|evtx\/testdata)\/|testdata\/|tests\/(oracle\/.*\.json$|fleetlab\/benign\.yml$)|web\/src\/intel\/illustrative\.json$)/.test(
     name,
   )
-const fixtureInventory = '443fe53019b9df4d60f9c54d023ce090f2efac5b484fd5e51afbfaf17bcd5ac9'
+const fixtureInventory = 'df95be20f6a3347e215a1013c55be187c83a091ad5f080df1f42558278de88ac'
 const source = [
   /^[a-zA-Z0-9_-]+\.go$/,
   /^\.github\/[\w/-]+\.(md|yml)$/,
@@ -227,7 +228,7 @@ export function inventory() {
   }
   check(!index.size && required.every((name) => files.has(name)), 'missing_required_member')
   check(
-    fixtures.length === 50 && hash(fixtures.sort().join('\n')) === fixtureInventory,
+    fixtures.length === 51 && hash(fixtures.sort().join('\n')) === fixtureInventory,
     'review_fixture_changes',
   )
   return { revision, files, tracked: tree.length, excluded, inputBriefs }
@@ -265,6 +266,15 @@ export function validateContent(name, data) {
         data.subarray(4, 12).equals(Buffer.from('ftypisom')) &&
         data.includes(Buffer.from('avc1')),
       'invalid_video',
+    )
+  } else if (name === 'docs/screenshots/walkthrough.gif') {
+    check(
+      data.length >= 14 &&
+        data.subarray(0, 6).equals(Buffer.from('GIF89a')) &&
+        data.readUInt16LE(6) === 1040 &&
+        data.readUInt16LE(8) === 585 &&
+        data.at(-1) === 0x3b,
+      'invalid_animation',
     )
   } else if (name.endsWith('.png')) {
     check(data.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')), 'invalid_capture')

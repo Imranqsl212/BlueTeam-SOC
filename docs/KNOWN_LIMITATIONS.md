@@ -5,7 +5,7 @@ This document describes the current source tree. Consult the [dated verification
 ## Release status
 
 - The current tree is a development preview. Required release gates are unresolved until they are rerun against an exact candidate archive.
-- No artifact is signed or notarized. Checksums detect accidental change; they do not prove who produced an artifact.
+- The [Lite preview](lite-preview.md) has a detached signature over the checksum list. The executables lack publisher code signing and Apple notarization. Verify the one-time public key against a trusted repository copy.
 - GitHub Actions are definitions only until a hosted run is linked to dated evidence. Nothing in this repository publishes on an ordinary push.
 - Each Team Fleet exercise uses two network-isolated Linux guests, two server processes, a temporary PostgreSQL instance and two analyst browser sessions on one host. ARM64 and translated x86-64 exercised delivery and recovery. Physical hosts, wide networks and native x86-64 remain separate checks.
 

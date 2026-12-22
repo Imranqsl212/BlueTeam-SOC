@@ -28,6 +28,7 @@ paths = subprocess.check_output(["sh", "ops/linux/snapshot.sh", ".", "--paths"])
 roots = [Path(os.fsdecode(p)) for p in paths.split(b"\0") if p]
 extras = set("""
 docs/benchmark.txt
+docs/demo/index.html docs/screenshots/walkthrough.gif
 docs/screenshots/case.mp4 docs/screenshots/case.en.srt docs/screenshots/case.ru.srt
 docs/brand/mark-dark.svg docs/brand/mark-light.svg docs/brand/icon.svg
 docs/release-gates.json

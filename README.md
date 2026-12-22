@@ -1,18 +1,28 @@
 # Blue SOC
 
-[Русский](README.ru.md) · 0.2.0 source preview · [Apache-2.0](LICENSE)
+[Русский](README.ru.md) · [Try the interactive demo](https://imranqsl212.github.io/BlueTeam-SOC/) · [Download Lite](https://github.com/Imranqsl212/BlueTeam-SOC/releases/tag/v0.2.0-rc.1) · [First issues](docs/contribute/README.md) · [Apache-2.0](LICENSE)
 
-**Turn an alert into a regression test.**
+**Turn an alert into a regression test.** Three exports triggered the same rule. Only one came from a spreadsheet viewer. Find the parent process that sets it apart and save a test that catches the next broken edit.
 
-Your rule flags three exports. You only want the one launched by a spreadsheet viewer. Blue SOC shows which condition narrows the results and saves the case as a test for your next edit.
+[![Blue SOC narrows three exports to e06, saves the test, catches a missed event and passes after the rule is restored.](docs/screenshots/walkthrough.gif)](https://imranqsl212.github.io/BlueTeam-SOC/)
 
-[Run the demo](#run-the-demo) · [Watch the walkthrough (MP4)](docs/screenshots/case.mp4) · [See the screenshots](docs/gallery.md)
+[Try it in your browser](https://imranqsl212.github.io/BlueTeam-SOC/) · [Still image](docs/screenshots/comparison.png) · [Watch the MP4](docs/screenshots/case.mp4)
 
-**3 matches → 1** in the synthetic demo. No cloud account or AI model required. All three original alerts stay in the case. After setup, run `make demo PORT=0`.
+Explore eight synthetic events, compare the rules and try a broken edit. The browser demo keeps changes in memory until you reset or reload. No account or installation required.
 
-[![Watch the walkthrough. The ParentImage check keeps e06 and removes e03 and e04 from rule B’s matches.](docs/screenshots/comparison.png)](docs/screenshots/case.mp4)
+## Install and run in one command
+
+Lite preview for Apple Silicon and Linux x64 or ARM64. [Review the script](ops/install/lite.sh) first. It verifies the archive's SHA-256 and installs in a new `~/.blue-soc` directory. No compiler or administrator access required. Once installed, Lite runs offline without a cloud account or a model.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Imranqsl212/BlueTeam-SOC/b90a12b59626ced5dac3a13a90c7e699abef2903/ops/install/lite.sh | sh -s -- --start
+```
+
+Open the printed `127.0.0.1` URL. Stop with **Ctrl+C** and reopen with `~/.blue-soc/start`. No collector starts. [Verify the signed checksums or uninstall](docs/lite-preview.md).
 
 ## Run the demo
+
+**From source** · [Gallery](docs/gallery.md)
 
 Use a private folder on macOS or Linux. You need Git, Make, Go 1.24+ with CGO enabled, a C compiler, Node.js 22.18+, npm and a browser. [Tested platforms](docs/PLATFORMS.md) · [Cached setup](docs/quickstart/README.md)
 

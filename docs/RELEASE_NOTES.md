@@ -1,6 +1,6 @@
 # Blue SOC 0.2.0 preview
 
-**For local evaluation on a trusted host.** No public release or signed download is available. Use a clean directory and the [English](../README.md) or [Russian](../README.ru.md) walkthrough. Start with the eight-event case. No model, agent or network account is needed.
+**For local evaluation on a trusted host.** The [Lite pre-release](lite-preview.md) has three tested archives and a signed checksum list. Native application signing and formal acceptance remain open. Use a clean directory and the [English](../README.md) or [Russian](../README.ru.md) walkthrough. Start with the eight-event case. No model, agent or network account is needed.
 
 ## Follow a decision back to the evidence
 

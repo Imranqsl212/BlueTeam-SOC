@@ -1,12 +1,22 @@
 # Blue SOC verification record
 
+## Lite preview and browser demo · 2026-12-22
+
+[Online demo](https://imranqsl212.github.io/BlueTeam-SOC/) · [Install and verify Lite](lite-preview.md) · [Eight contributor tasks](contribute/README.md)
+
+The pre-release archives use the public source revision `93bb2100a26272d4661467eac5f66e2aad4fefb7`. All three archives passed SHA-256, attribution and member checks. Apple Silicon and Debian 12.15 ARM64 and x64 each passed synthetic startup, stop, restart and installation into a disposable home. The x64 runtime used translation. An initial Linux ARM64 build failed startup and was excluded. Its replacement passed two package checks. No collector ran. The detached signature covers the checksum list. Native publisher signing and notarization remain open.
+
+The public source passed `make verify` on Apple Silicon with 35 Go packages containing tests, 139 client tests, 11 fixture and setup checks, 45 release tests and the Chromium journey. Optional EVTX, YARA, PostgreSQL, three paired recovery tests and live model checks were skipped in this run. The official register remains valid with 0/25 credited and `make release-check` returns nonzero. The Lite preview does not establish formal readiness.
+
+The static demo passed desktop and mobile checks offline and on loopback. Its public GitHub Pages HTML matched byte-for-byte and passed the same workflow at widths of 1366, 390 and 320 pixels. The browser test checks every original event, rule outcomes, regression, restoration, reset and absence of application network calls after loading the page. The 20.8-second README animation uses the original synthetic recording. The community suite passed 14 tests covering installation, negative paths and the eight task descriptions. GitHub returned six `good first issue` and two `help wanted` tasks with the expected text. Next, verify the Linux x64 archive on native hardware and record independent installation evidence before widening support.
+
 ## Current release candidate · 2026-12-21
 
 Verdict: PREVIEW ONLY
 
 Actual agent concurrency: 4 (lead + 3 workers).
 
-This source preview is for a local investigation on synthetic data. It has a clean public history because the export starts at a new root and excludes internal instructions, private state, earlier evaluation output and announcement drafts. No push, tag, package, image, or public release was published.
+This source preview is for a local investigation on synthetic data. It has a clean public history because the export starts at a new root and excludes internal instructions, private state, earlier evaluation output and announcement drafts. The following results describe only the private rehearsal on 21 December. No push, tag, package, image, or public release was published. See the 22 December update above for the subsequent rollout.
 
 | Check | Status | Observation |
 | --- | --- | --- |

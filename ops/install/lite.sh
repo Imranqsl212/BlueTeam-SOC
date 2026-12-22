@@ -26,13 +26,16 @@ install_blue_soc() (
     case "$system/$machine" in
         Darwin/arm64)
             platform=darwin-arm64
-            expected=dd3937b52ad7499d068a1a11c5e0453f27382f9632f975ed6ac31588f6c98423 ;;
+            expected=33699bd408860767c9fb104fb6f94989091e3d5c549fc72863d53841a76a71cb ;;
+        Darwin/x86_64)
+            platform=darwin-amd64
+            expected=a96b889bdaa8f9ade4bc8f6772abcd4ea69db092fd120ca41c6282cb54cb032b ;;
         Linux/x86_64|Linux/amd64)
             platform=linux-amd64
-            expected=aef773234886429e3d7ffe4f3cc97c46e7b2438706d06784054ea00799de8631 ;;
+            expected=b4a16cda5a8b0ef6e90ff70963330d3ddce80e7f5c369bff963de4575e8a2ec3 ;;
         Linux/aarch64|Linux/arm64)
             platform=linux-arm64
-            expected=9170bea7e4bfdac1d0b3aa75e93a2dee1944a3cd94bc7c29733b8e6b159981ba ;;
+            expected=125a1f766a909e53adb827d9981c6d9637f2987860ad5d62433359b90125218f ;;
         *) fail "No Lite preview for $system/$machine. Try https://imranqsl212.github.io/BlueTeam-SOC/" ;;
     esac
 
@@ -48,7 +51,7 @@ install_blue_soc() (
         [ -f "$local_file" ] || fail 'Expected a local Lite archive.'
         cat < "$local_file" > "$archive"
     else
-        url="https://github.com/Imranqsl212/BlueTeam-SOC/releases/download/v0.2.0-rc.1/blue-soc-lite-$platform.tar.gz"
+        url="https://github.com/Imranqsl212/BlueTeam-SOC/releases/download/v0.2.0-rc.2/blue-soc-lite-$platform.tar.gz"
         curl -q --proto '=https' --proto-redir '=https' -fsSL --connect-timeout 15 --max-time 300 --retry 2 -o "$archive" "$url"
     fi
     if command -v sha256sum >/dev/null 2>&1; then
@@ -60,6 +63,7 @@ install_blue_soc() (
     mkdir "$tmp/app"
     tar -xzf "$archive" -C "$tmp/app"
     [ -x "$tmp/app/bin/bluesoc" ] && [ -s "$tmp/app/NOTICE" ] || fail 'Incomplete Lite archive.'
+    [ -f "$tmp/app/SOURCE_REVISION" ] && [ "$(cat "$tmp/app/SOURCE_REVISION")" = 080669dc3fc9591f64a8bee89be3b62099e86e7b ] || fail 'Unexpected Lite source revision.'
     cat > "$tmp/start" <<'LAUNCH'
 #!/bin/sh
 set -eu
@@ -74,7 +78,7 @@ LAUNCH
     mv "$tmp/start" "$dest/start"
     rm -rf "$tmp"
     trap - EXIT HUP INT TERM
-    printf '%s\n' "Installed Blue SOC Lite v0.2.0-rc.1 ($platform)." 'Run ~/.blue-soc/start to open Lite. Keep the printed local URL private.'
+    printf '%s\n' "Installed Blue SOC Lite v0.2.0-rc.2 ($platform)." 'Run ~/.blue-soc/start to open Lite. Keep the printed local URL private.'
     if [ "$run" = yes ]; then exec "$dest/start" </dev/null; fi
 )
 install_blue_soc "$@"

@@ -16,8 +16,16 @@ const ErrLockBusy = windows.ERROR_LOCK_VIOLATION
 // streams and junctions before opening files. Scope a state directory to
 // a normal local volume with persistent ACLs.
 func localPath(path string, createDirs bool) (string, error) {
-	if path == "" || strings.HasPrefix(filepath.FromSlash(path), "\\\\") {
+	path = filepath.FromSlash(path)
+	if path == "" || strings.HasPrefix(path, "\\\\") {
 		return "", errUnsafe
+	}
+	// GetFullPathName (used by Abs) can trim trailing dots and spaces.
+	// Check the caller's spelling before it can alias a different entry.
+	for _, part := range strings.Split(path, "\\") {
+		if part != "." && part != ".." && strings.TrimRight(part, ". ") != part {
+			return "", errUnsafe
+		}
 	}
 	path, err := filepath.Abs(path)
 	if err != nil || len(filepath.VolumeName(path)) != 2 || len(path) < 4 ||

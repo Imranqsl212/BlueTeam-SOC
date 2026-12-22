@@ -101,3 +101,49 @@ jobs:
           export PATH="/usr/lib/postgresql/16/bin:$PATH"
           export BROWSER_PATH="$(node -p "require('playwright-core').chromium.executablePath()")"
           node tests/fleetlab/release.mjs "$ARCH"
+
+  windows:
+    name: Released Windows x64 Lite / local enrollment
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    timeout-minutes: 15
+    env:
+      GOTOOLCHAIN: local
+      GOWORK: 'off'
+      GOVCS: '*:off'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version: '1.26.4'
+          cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.16.0'
+          package-manager-cache: false
+      - name: Verify RC2 downloads and build only the Windows endpoint installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $base = 'https://github.com/Imranqsl212/BlueTeam-SOC/releases/download/v0.2.0-rc.2'
+          $pins = @{
+              'blue-soc-source.tar.gz' = '30fc75c190e2a557fdd3efe83b4643e16693a02943dabfd4e6e9240ce03530ea'
+              'blue-soc-lite-windows-amd64.zip' = '6a6d949c57d00cdb84ef9982fabb1a4bfa1551f4c233eac331d14f62e5b1edf0'
+          }
+          New-Item -ItemType Directory -Path .work/src | Out-Null
+          foreach ($file in $pins.Keys) {
+              curl.exe -q --proto '=https' --proto-redir '=https' -fsSL --max-time 180 --retry 2 -o ".work/$file" "$base/$file"
+              if ((Get-FileHash ".work/$file" -Algorithm SHA256).Hash -ne $pins[$file]) { throw 'RC2 digest mismatch' }
+          }
+          Expand-Archive -LiteralPath .work/blue-soc-lite-windows-amd64.zip -DestinationPath .work/kit
+          tar.exe -xzf .work/blue-soc-source.tar.gz -C .work/src
+          Set-Location .work/src
+          if ((Get-Content SOURCE_REVISION -Raw).Trim() -cne '080669dc3fc9591f64a8bee89be3b62099e86e7b') { throw 'Wrong source revision' }
+          go mod download
+          go mod verify
+          node ops/agent/platform.mjs windows-amd64 installer
+      - name: Check loopback TLS, accepted rows, restart and revocation with no process sampling
+        run: node tests/windows/receiver.mjs

@@ -321,6 +321,26 @@ with open(output, "xb") as dest:
             if revision:
                 raw = (revision + "\n").encode("ascii")
                 archive.addfile(member("SOURCE_REVISION", len(raw)), io.BytesIO(raw))
+
+# Check the payload from disk before either half of the pair becomes visible.
+with tarfile.open(output, mode="r:gz") as archive:
+    if archive.getnames() != files + (["SOURCE_REVISION"] if revision else []):
+        raise ValueError("unexpected archive members")
+    for info in archive:
+        if not info.isfile() or info.pax_headers or info.uid or info.gid or info.uname or info.gname or info.mtime:
+            raise ValueError("unexpected archive metadata")
+        with archive.extractfile(info) as data:
+            if info.name == "SOURCE_REVISION":
+                if data.read() != raw:
+                    raise ValueError("revision changed")
+                continue
+            with open(info.name, "rb") as original:
+                while True:
+                    block = original.read(1048576)
+                    if data.read(1048576) != block:
+                        raise ValueError("archive contents differ from " + info.name)
+                    if not block:
+                        break
 `
 
 function checkedRevision() {

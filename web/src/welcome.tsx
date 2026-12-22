@@ -25,8 +25,8 @@ export function Welcome({ state, ru, language, enter, upload }: Props) {
   const t = (en: string, local: string) => (ru ? local : en)
   const spaces = state.workspaces.filter((id) => id !== 'demo-third-export')
   const receiver = state.fleet_workspace
-  const receiverFlags =
-    ' -port 0 -fleet-listen 192.168.1.10:9443 -fleet-host soc.internal -fleet-workspace fleet-office'
+  const fleetSpaces = spaces.filter((id) => id.startsWith('fleet-'))
+  const receiverFlags = ' -port 0 -fleet-listen 192.168.1.10:9443 -fleet-host soc.internal'
   return (
     <section className="bs-start" aria-labelledby="welcome">
       <div className="bs-intro">
@@ -144,33 +144,53 @@ export function Welcome({ state, ru, language, enter, upload }: Props) {
             <h2>{t('Enable the receiver', 'Включить приёмник')}</h2>
             <p>
               {t(
-                'The receiver is off. Stop Lite with Ctrl+C. Restart with the same -home directory to keep your workspaces. Replace the example IP with a private address on this machine and soc.internal with a name or IP that reaches it from your server.',
-                'Приёмник выключен. Остановите Lite сочетанием Ctrl+C. Для доступа к прежним данным сохраните каталог -home. Вместо IP в примере укажите частный адрес этой машины, а вместо soc.internal — имя или IP, доступные с вашего сервера.',
+                'The receiver is off. Stop Lite with Ctrl+C. To reconnect devices, repeat the original command. Keep the same -home and its receiver directory, -fleet-workspace, -fleet-host, -fleet-listen IP and port, and -fleet-indexed setting. If you used serve, keep the original -fleet-dir.',
+                'Приёмник выключен. Остановите Lite сочетанием Ctrl+C. Для повторного подключения устройств используйте исходную команду. Сохраните -home и каталог receiver в нём, -fleet-workspace, -fleet-host, адрес и порт -fleet-listen и прежний режим -fleet-indexed. Для serve сохраните исходный -fleet-dir.',
               )}
             </p>
-            <details>
-              <summary>
-                {t('macOS or Linux installer', 'Установка одной командой на macOS или Linux')}
-              </summary>
-              <code>
-                {'"$HOME/.blue-soc/app/bin/bluesoc" start -home "$HOME/.blue-soc/data"' + receiverFlags}
-              </code>
-            </details>
-            <details>
-              <summary>
-                {t('Windows x64 installer · PowerShell', 'Установка на Windows x64 · PowerShell')}
-              </summary>
-              <code>
-                {String.raw`& "$env:LOCALAPPDATA\BlueSOC-Lite\app\bluesoc.exe" start -home "$env:LOCALAPPDATA\BlueSOC-Lite\data"` +
-                  receiverFlags}
-              </code>
-            </details>
-            <details>
-              <summary>
-                {t('Unpacked macOS or Linux archive', 'Распакованный архив для macOS или Linux')}
-              </summary>
-              <code>{'./bin/bluesoc start -home ./private' + receiverFlags}</code>
-            </details>
+            {fleetSpaces.length ? (
+              <p role="note">
+                {t('Saved Fleet workspaces', 'Сохранённые пространства Fleet')} ·{' '}
+                <strong>{fleetSpaces.join(', ')}</strong>.{' '}
+                {t(
+                  'Confirm the previous settings before restarting. Changing the workspace can hide devices and interrupt delivery.',
+                  'Перед перезапуском сверьте прежние настройки. При смене пространства устройства могут исчезнуть из списка, а доставка записей прервётся.',
+                )}
+              </p>
+            ) : (
+              <>
+                <p>
+                  {t(
+                    'First setup only. The default workspace is fleet-main. Keep your current -home. Replace the example IP with a private address on this machine and soc.internal with a name or IP reachable from your server.',
+                    'Только для первого подключения. Пространство по умолчанию — fleet-main. Сохраните текущий -home. Укажите частный IP этой машины, а вместо soc.internal — имя или IP, доступные с вашего сервера.',
+                  )}
+                </p>
+                <details>
+                  <summary>
+                    {t('macOS or Linux installer', 'Установка одной командой на macOS или Linux')}
+                  </summary>
+                  <code>
+                    {'"$HOME/.blue-soc/app/bin/bluesoc" start -home "$HOME/.blue-soc/data"' +
+                      receiverFlags}
+                  </code>
+                </details>
+                <details>
+                  <summary>
+                    {t('Windows x64 installer · PowerShell', 'Установка на Windows x64 · PowerShell')}
+                  </summary>
+                  <code>
+                    {String.raw`& "$env:LOCALAPPDATA\BlueSOC-Lite\app\bluesoc.exe" start -home "$env:LOCALAPPDATA\BlueSOC-Lite\data"` +
+                      receiverFlags}
+                  </code>
+                </details>
+                <details>
+                  <summary>
+                    {t('Unpacked macOS or Linux archive', 'Распакованный архив для macOS или Linux')}
+                  </summary>
+                  <code>{'./bin/bluesoc start -home ./private' + receiverFlags}</code>
+                </details>
+              </>
+            )}
             <p>
               {t(
                 'Keep the console on loopback. Only the TLS receiver needs a private route from the server. Check the certificate name and clocks. Open the newly printed local URL and choose Connect a server.',

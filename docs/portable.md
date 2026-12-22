@@ -24,6 +24,10 @@ Open the printed `127.0.0.1` address. Choose **Try the sample** to inspect a syn
 
 ## Connect a Linux ARM64 test machine
 
+**Reconnecting devices** requires the original command. Keep the same `-home` and its `receiver` directory, `-fleet-workspace`, `-fleet-host`, the IP and port of `-fleet-listen` and the original `-fleet-indexed` setting. For `serve`, retain the same `-fleet-dir`. Switching workspaces can hide devices and interrupt delivery. Confirm the settings first.
+
+**First setup** uses the default workspace `fleet-main` in the example below.
+
 On the console host, stop Lite. Replace the example IP with a private interface address on this host. Use a name that resolves to it from the agent, or repeat that IP for `-fleet-host`. Allow only the test machine to reach the receiver port. Keep the address and port stable.
 
 ```sh

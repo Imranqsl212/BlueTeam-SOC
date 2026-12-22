@@ -30,13 +30,27 @@ const browser = await engine.launch({
     : {}),
 })
 console.log('Browser', engine.name(), browser.version())
-async function boot(home, receiver) {
+async function boot(home, receiver, indexed) {
   const args = ['start', '-port', '0', '-home', join(home, 'state')]
-  if (receiver) args.push('-fleet-listen', '127.0.0.1:0', '-fleet-workspace', 'fleet-lab')
+  if (receiver) {
+    args.push('-fleet-listen', '127.0.0.1:0')
+    if (receiver !== 'fleet-main') args.push('-fleet-workspace', receiver)
+    if (indexed) args.push('-fleet-indexed')
+  }
   const proc = spawn(binary, args, {
     cwd: home,
     stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, HOME: home, XDG_CONFIG_HOME: home },
+    env: {
+      PATH: process.env.PATH,
+      HOME: home,
+      XDG_CONFIG_HOME: home,
+      TMPDIR: home,
+      USERPROFILE: home,
+      LOCALAPPDATA: home,
+      TMP: home,
+      TEMP: home,
+      ...(process.platform === 'win32' ? { SystemRoot: process.env.SystemRoot } : {}),
+    },
   })
   const done = once(proc, 'exit')
   async function stop() {
@@ -73,7 +87,7 @@ async function boot(home, receiver) {
     throw e
   }
 }
-async function check({ ru, width, height, zoom, receiver = false }) {
+async function check({ ru, width, height, zoom, receiver, indexed = false }) {
   const start = performance.now()
   const home = await mkdtemp(join(tmpdir(), 'soc-first-'))
   let context,
@@ -93,8 +107,8 @@ async function check({ ru, width, height, zoom, receiver = false }) {
     height +
     ' ' +
     (zoom ? '2x scale' : '100%')
-  async function open() {
-    app = await boot(home, receiver)
+  async function open(workspace = receiver) {
+    app = await boot(home, workspace, indexed)
     context = await browser.newContext({
       viewport: { width, height },
       deviceScaleFactor: zoom ? 2 : 1,
@@ -152,6 +166,7 @@ async function check({ ru, width, height, zoom, receiver = false }) {
     await key('Connect a server', 'Подключить сервер')
     if (receiver) {
       await key('Add server', 'Добавить сервер')
+      await page.locator('.fc-strip').filter({ hasText: receiver }).waitFor()
       const add = page.locator('.fc-add')
       await add.waitFor()
       await fit('grant')
@@ -188,16 +203,49 @@ async function check({ ru, width, height, zoom, receiver = false }) {
         await fit('source requirements')
         assert(await issue.isDisabled())
       }
+      // Stop only this temporary process. Reopen the same home with the
+      // receiver off to confirm we never suggest creating a new workspace.
+      await close()
+      page = await open('')
+      await key('Connect a server', 'Подключить сервер')
+      const existing = page.locator('.bs-more section')
+      const note = await existing.innerText()
+      assert(note.includes(receiver), 'Missing original receiver workspace ' + receiver)
+      for (const option of [
+        '-home',
+        'receiver',
+        '-fleet-workspace',
+        '-fleet-host',
+        '-fleet-listen',
+        '-fleet-indexed',
+      ])
+        assert(note.includes(option), 'Missing reconnect guidance for ' + option)
+      assert.equal(await existing.locator('details').count(), 0)
+      assert(!note.includes('start -home'))
+      await fit('reconnecting a receiver')
       assert(!seen.some(([, path]) => path.endsWith('/fleet/grants')))
       assert.deepEqual(external, [])
       assert.deepEqual(errors, [])
-      console.log('PASS', label, 'receiver and setup before grant, consent resets, no enrollment')
+      console.log(
+        'PASS',
+        label,
+        receiver,
+        'setup before grant, consent resets, reconnect guidance, no enrollment',
+      )
       return
     }
     await text('Enable the receiver', 'Включить приёмник').waitFor()
     const setup = page.locator('.bs-more section')
     for (const summary of await setup.locator('summary').all()) await summary.press('Enter')
     const install = await setup.innerText()
+    for (const command of await setup.locator('details code').allTextContents()) {
+      assert(
+        !command.includes('-fleet-workspace'),
+        'First setup should keep the default receiver workspace',
+      )
+      assert(!command.includes('-fleet-indexed'), 'First setup should not migrate an existing registry')
+    }
+    assert(install.includes('fleet-main'))
     for (const prefix of [
       '"$HOME/.blue-soc/app/bin/bluesoc" start -home "$HOME/.blue-soc/data"',
       String.raw`& "$env:LOCALAPPDATA\BlueSOC-Lite\app\bluesoc.exe" start -home "$env:LOCALAPPDATA\BlueSOC-Lite\data"`,
@@ -303,9 +351,9 @@ try {
     { width: 390, height: 844, ru: true },
     // A 1440 × 960 display at double scale, including media-query reflow.
     { width: 720, height: 480, ru: true, zoom: true },
-    { width: 1200, height: 880, ru: false, receiver: true },
-    { width: 390, height: 844, ru: true, receiver: true },
-    { width: 720, height: 480, ru: true, receiver: true, zoom: true },
+    { width: 1200, height: 880, ru: false, receiver: 'fleet-main' },
+    { width: 390, height: 844, ru: true, receiver: 'fleet-lab' },
+    { width: 720, height: 480, ru: true, receiver: 'fleet-private', indexed: true, zoom: true },
   ])
     await check(row)
 } finally {

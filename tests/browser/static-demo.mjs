@@ -63,8 +63,22 @@ async function exercise(url, width, height, mobile, zoom = false) {
   const button = (name) => page.getByRole('button', { name, exact: true })
   const click = (name) => (mobile ? button(name).tap() : button(name).click())
   const fit = async () => {
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)
-    assert.equal(overflow, false, 'horizontal overflow at ' + width)
+    const layout = await page.evaluate(() => {
+      const outside = [...document.querySelectorAll('header button, nav button')].filter((element) => {
+        const box = element.getBoundingClientRect()
+        return box.left < 0 || box.right > document.documentElement.clientWidth
+      })
+      return {
+        overflow: Math.max(0, document.documentElement.scrollWidth - innerWidth),
+        outside: outside.map((element) => element.id),
+      }
+    })
+    assert.equal(
+      layout.overflow,
+      0,
+      'horizontal overflow at ' + width + ' by ' + layout.overflow + ' px',
+    )
+    assert.deepEqual(layout.outside, [], 'header or navigation clipped at ' + width)
   }
   try {
     await page.goto(url.href)

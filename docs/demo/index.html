@@ -252,7 +252,8 @@
       .actions { padding-top: 12px; padding-bottom: 12px }
       nav { width: 100%; justify-content: space-between; scroll-margin-top: 8px }
       nav::before, nav::after { flex: 1 }
-      header .wrap { min-height: 56px }
+      header .wrap { min-height: 56px; flex-wrap: wrap; padding-block: 6px }
+      header .wrap > .row:last-child { margin-left: auto }
       .tag { font-size: 13px; padding-left: 12px; margin-left: 2px }
     }
     @media (max-width: 550px) {
@@ -288,6 +289,8 @@
     }
     @media (max-width: 360px) {
       header .row { gap: 5px }
+      header button.quiet, header button.outline { padding-inline: 6px }
+      #reset svg { display: none }
       nav button { gap: 4px; font-size: 12px }
       nav::before, nav::after { display: none }
     }

@@ -153,7 +153,20 @@ function Invoke-Session([string]$Arguments, [scriptblock]$Verify) {
         $Ready = $Server.StandardOutput.ReadLineAsync()
         Assert-True ($Ready.Wait(20000)) 'Lite startup timed out.'
         if (!$Ready.Result -or $Ready.Result -notmatch '^Blue SOC Lite .+ (http://127\.0\.0\.1:[0-9]+)/#start$') {
-            throw "No loopback Lite URL for $Arguments"
+            # Never include paths, identifiers or arbitrary child output in CI.
+            $Reason = 'output did not match'
+            if ($Server.WaitForExit(3000)) {
+                $Failure = $Server.StandardError.ReadToEnd()
+                $Reason = 'unclassified exit'
+                foreach ($Category in 'listen unix', 'cannot lock private home', 'expected a private evidence.db-wal', 'expected a private evidence.db-shm', 'expected a private evidence.db-journal', 'expected a private evidence.db', 'expected a private', 'expected private state', 'restore into a new private home', 'database is locked', 'cannot start the management UI', 'disk I/O error', 'access is denied') {
+                    if ($Failure.IndexOf($Category, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+                        $Reason = $Category
+                        break
+                    }
+                }
+                $Reason += " (exit $($Server.ExitCode))"
+            }
+            throw "No loopback Lite URL for $Arguments. Stage $Reason"
         }
         $Origin = $Matches[1]
         $Health = Invoke-Local GET /health
@@ -208,6 +221,7 @@ try {
     Assert-True ($Capture.Launch -and ($Online -or $Capture.Downloads -eq 1)) 'Expected one install and launch.'
     Write-Host "Verified installer, refusal and one-command launch. Online = $Online"
 
+    Test-Private "$Root\data\evidence.db" $false
     Invoke-Session $Capture.Launch {
         Invoke-Cli 'start -home data' 2 'cannot lock private home'
         Test-Private "$Root\data" $true

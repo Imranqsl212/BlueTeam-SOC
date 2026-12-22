@@ -228,8 +228,8 @@ func TestFileRuleSwitch(t *testing.T) {
 }
 
 // A running file reader and the local UI each hold their own connection.
-// Switch between pages without reopening the reader, then replay a row
-// received under the original rule alongside an out-of-order event.
+// Keep the reader open through A -> B -> A. Replay one row from the previous
+// rule on each new page. The event clock may run behind the receipt boundary.
 func TestFileRuleFollow(t *testing.T) {
 	dir := t.TempDir()
 	path, db := filepath.Join(dir, "stream.jsonl"), filepath.Join(dir, "follow.db")
@@ -241,11 +241,27 @@ func TestFileRuleFollow(t *testing.T) {
 	defer reader.DB.Close()
 	_, child, third := syncRows(t)
 	late := strings.Replace(third, "09:00:32.", "09:00:20.", 1)
-	syncWrite(t, path, child+"\n")
+	fourth := strings.NewReplacer(`"902"`, `"904"`, "B2222222-", "D4444444-", "09:00:31.", "09:00:33.", "SheetViewer.exe", "Scheduler.exe").Replace(child)
+	input := child + "\n"
+	syncWrite(t, path, input)
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	var w string
 	var pages int
+	var before []model.Case
+	read := func(n int, rule string) []model.Case {
+		t.Helper()
+		var state struct {
+			Cases  []model.Case
+			Count  int
+			Active string `json:"active_digest"`
+		}
+		fileAPI(t, ui, w, "GET", "state", nil, "", 200, &state)
+		if state.Count != n || len(state.Cases) != n || state.Active != hash(rule) {
+			t.Fatal("unexpected running stream state", state)
+		}
+		return state.Cases
+	}
 	err = reader.FollowFile(ctx, path, "sysmon", "following", 2, 100*time.Millisecond, func(progress SyncFollowStatus) {
 		page := progress.Report
 		if !page.Committed {
@@ -258,8 +274,11 @@ func TestFileRuleFollow(t *testing.T) {
 				t.Fatal("first page digest mismatch")
 			}
 			w = page.Workspace
+			first := read(1, ui.Seed.A)[0]
+			fileAPI(t, ui, w, "PATCH", "cases/"+first.ID, obj{"version": first.Version, "note": "Preserve this live decision"}, "", 200, nil)
 			switchPlan(t, ui, w, ui.Seed.B, filePlan(t, ui, w, ui.Seed.B), 200)
-			syncWrite(t, path, child+"\n"+child+"\n"+late+"\n")
+			input += child + "\n" + late + "\n"
+			syncWrite(t, path, input)
 		case 2:
 			if page.RuleDigest != hash(ui.Seed.B) {
 				t.Fatal("switched page digest mismatch")
@@ -267,32 +286,45 @@ func TestFileRuleFollow(t *testing.T) {
 			if page.Workspace != w || page.Before != 1 || page.Through != 3 || page.Summary.Accepted != 1 || page.Summary.Duplicates != 1 {
 				t.Fatal(page)
 			}
+			before = read(2, ui.Seed.B)
+			switchPlan(t, ui, w, ui.Seed.A, filePlan(t, ui, w, ui.Seed.A), 200)
+			input += late + "\n" + fourth + "\n"
+			syncWrite(t, path, input)
+		case 3:
+			if page.RuleDigest != hash(ui.Seed.A) || page.Workspace != w || page.Before != 3 || page.Through != 5 || page.Summary.Accepted != 1 || page.Summary.Duplicates != 1 {
+				t.Fatal("return to A changed the receipt boundary", page)
+			}
 			cancel()
 		default:
 			t.Fatal("unexpected page")
 		}
 	})
-	if !errors.Is(err, context.Canceled) || pages != 2 {
+	if !errors.Is(err, context.Canceled) || pages != 3 {
 		t.Fatal(err, pages)
 	}
-	var state struct {
-		Cases []model.Case
-		Count int
-	}
-	fileAPI(t, ui, w, "GET", "state", nil, "", 200, &state)
-	if state.Count != 2 || len(state.Cases) != 2 {
-		t.Fatal(state)
-	}
-	for _, c := range state.Cases {
+	current := read(3, ui.Seed.A)
+	byID := make(map[string]model.Case)
+	want := map[string]string{"902": hash(ui.Seed.A), "903": hash(ui.Seed.B), "904": hash(ui.Seed.A)}
+	for _, c := range current {
 		if len(c.EventIDs) != 1 || len(c.Alerts) != 1 {
 			t.Fatal(c)
 		}
-		expected := hash(ui.Seed.A)
-		if strings.HasSuffix(c.EventIDs[0], "-903") {
-			expected = hash(ui.Seed.B)
+		byID[c.ID] = c
+		record, ok := strings.CutPrefix(c.EventIDs[0], "sysmon-"+hash("LAB-WIN-09")+"-")
+		if !ok || c.Alerts[0].EventID != c.EventIDs[0] {
+			t.Fatal("unexpected evidence ID", c.EventIDs)
 		}
-		if c.Alerts[0].RuleDigest != expected {
-			t.Fatal("event time overrode receipt boundary", c)
+		if digest, ok := want[record]; !ok || c.Alerts[0].RuleDigest != digest {
+			t.Fatal("event time or replay overrode the receipt boundary", c)
+		}
+		delete(want, record)
+		if record == "902" && !reflect.DeepEqual(c.Notes, []string{"Preserve this live decision"}) {
+			t.Fatal("decision missing after return to A")
+		}
+	}
+	for _, old := range before {
+		if !reflect.DeepEqual(byID[old.ID], old) {
+			t.Fatal("switch changed an earlier case", old.ID)
 		}
 	}
 }

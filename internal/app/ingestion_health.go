@@ -159,5 +159,5 @@ func commitTotal(ctx context.Context, tx *sql.Tx, r *IngestionHealth) error {
 			return err
 		}
 	}
-	return tx.QueryRowContext(ctx, `SELECT count(*),coalesce(max(stamp),'') FROM audit WHERE w=? AND action IN ('sync file','fleet ingest')`, r.Workspace).Scan(&r.CommitCount, &r.LastCommit)
+	return tx.QueryRowContext(ctx, `SELECT count(*),`+latestAuditStamp+` FROM audit WHERE w=? AND action IN ('sync file','fleet ingest')`, r.Workspace).Scan(&r.CommitCount, &r.LastCommit)
 }

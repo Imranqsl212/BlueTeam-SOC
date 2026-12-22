@@ -17,12 +17,20 @@ import (
 // if an older Lite receiver resumes writing after a registry rollback.
 // Accepted events are immutable. A conflicting insert never reaches AFTER
 // INSERT. A failed delivery rolls the counters back with the evidence.
+// All receipt and audit timestamps are UTC RFC3339Nano. Their fractional
+// part has variable width. Ignore the trailing Z when comparing so that
+// 10Z < 10.1Z < 10.12Z, preserving every digit of the original timestamp.
+const latestAuditStamp = `coalesce(max(rtrim(stamp,'Z'))||'Z','')`
+
 const fleetProjection = `
 CREATE TABLE IF NOT EXISTS fleet_totals (
  w TEXT PRIMARY KEY REFERENCES spaces(w) ON DELETE CASCADE,
  events INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS fleet_reconciled (
+ w TEXT PRIMARY KEY REFERENCES fleet_totals(w) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS fleet_clock_v2 (
  w TEXT PRIMARY KEY REFERENCES fleet_totals(w) ON DELETE CASCADE
 );
 CREATE TABLE IF NOT EXISTS fleet_commits (
@@ -32,7 +40,9 @@ CREATE TABLE IF NOT EXISTS fleet_commits (
 CREATE TRIGGER IF NOT EXISTS fleet_commit_insert AFTER INSERT ON audit
  WHEN NEW.w GLOB 'fleet-*' AND NEW.action IN ('sync file','fleet ingest')
  BEGIN
-   UPDATE fleet_commits SET commits=commits+1,last_commit=max(last_commit,NEW.stamp) WHERE w=NEW.w;
+   UPDATE fleet_commits SET commits=commits+1,
+     last_commit=CASE WHEN rtrim(NEW.stamp,'Z')>rtrim(last_commit,'Z') THEN NEW.stamp ELSE last_commit END
+     WHERE w=NEW.w;
  END;
 CREATE TABLE IF NOT EXISTS fleet_stats (
  w TEXT REFERENCES fleet_totals(w) ON DELETE CASCADE, device TEXT NOT NULL,
@@ -65,7 +75,10 @@ CREATE TRIGGER IF NOT EXISTS fleet_stat_event AFTER INSERT ON events
      CASE WHEN json_extract(NEW.data,'$.kind')='connection_test'
           THEN json_extract(NEW.data,'$.ingested') ELSE '' END)
    ON CONFLICT(w,device) DO UPDATE SET events=events+1,
-     last_event=max(last_event,excluded.last_event), verified_at=max(verified_at,excluded.verified_at);
+     last_event=CASE WHEN rtrim(excluded.last_event,'Z')>rtrim(last_event,'Z')
+                     THEN excluded.last_event ELSE last_event END,
+     verified_at=CASE WHEN rtrim(excluded.verified_at,'Z')>rtrim(verified_at,'Z')
+                      THEN excluded.verified_at ELSE verified_at END;
  END;
 CREATE TRIGGER IF NOT EXISTS fleet_risk_add AFTER INSERT ON fleet_case_risk
  BEGIN
@@ -126,6 +139,18 @@ func reconcileLegacyFleet(tx *sql.Tx, w string) error {
 }
 
 func installFleetAggregates(tx *sql.Tx, w string) error {
+	// Triggers are database-wide. Upgrade the pair atomically. Each workspace
+	// repairs its own materialized times once when it is next attached.
+	var legacyClocks bool
+	if err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type='trigger'
+		AND name IN ('fleet_stat_event','fleet_commit_insert') AND instr(lower(sql),'rtrim(')=0)`).Scan(&legacyClocks); err != nil {
+		return err
+	}
+	if legacyClocks {
+		if _, err := tx.Exec("DROP TRIGGER IF EXISTS fleet_stat_event; DROP TRIGGER IF EXISTS fleet_commit_insert"); err != nil {
+			return err
+		}
+	}
 	if _, err := tx.Exec(fleetProjection); err != nil {
 		return err
 	}
@@ -166,29 +191,46 @@ func installFleetAggregates(tx *sql.Tx, w string) error {
 	if err != nil {
 		return err
 	}
-	// Older projections have totals but no audit rollup. Only scan their
-	// immutable commit history on the first upgrade.
-	var present bool
-	if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM fleet_commits WHERE w=?)", w).Scan(&present); err != nil {
-		return err
-	}
-	if !present {
-		if _, err := tx.Exec(`INSERT INTO fleet_commits(w,commits,last_commit)
-            SELECT ?,count(*),coalesce(max(stamp),'') FROM audit
-            WHERE w=? AND action IN ('sync file','fleet ingest')`, w, w); err != nil {
+	if legacyClocks {
+		if _, err := tx.Exec("DELETE FROM fleet_clock_v2"); err != nil {
 			return err
 		}
 	}
-	if n, err := result.RowsAffected(); err != nil || n == 0 {
+	marker, err := tx.Exec("INSERT OR IGNORE INTO fleet_clock_v2 VALUES(?)", w)
+	if err != nil {
 		return err
 	}
-	// Backfill once for legacy evidence. The marker and both groups commit
-	// together. A restart requires no evidence scan.
+	repair, err := marker.RowsAffected()
+	if err != nil {
+		return err
+	}
+	var commits bool
+	if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM fleet_commits WHERE w=?)", w).Scan(&commits); err != nil {
+		return err
+	}
+	if !commits || repair != 0 {
+		if _, err := tx.Exec(`INSERT INTO fleet_commits(w,commits,last_commit)
+			SELECT ?,count(*),`+latestAuditStamp+` FROM audit
+			WHERE w=? AND action IN ('sync file','fleet ingest')
+			ON CONFLICT(w) DO UPDATE SET last_commit=excluded.last_commit, commits=excluded.commits`, w, w); err != nil {
+			return err
+		}
+	}
+	if repair == 0 {
+		return nil
+	}
+	// Never rewrite original evidence or recompute the risk of an existing
+	// device here. The marker and repair commit or roll back together.
 	if _, err := tx.Exec(`INSERT INTO fleet_stats(w,device,events,last_event,verified_at)
-		SELECT w,substr(id,1,32),count(*),max(json_extract(data,'$.ingested')),
-		       max(CASE WHEN json_extract(data,'$.kind')='connection_test'
-		                THEN json_extract(data,'$.ingested') ELSE '' END)
-		FROM events WHERE w=? GROUP BY w,substr(id,1,32)`, w); err != nil {
+		SELECT w,substr(id,1,32),count(*),max(rtrim(json_extract(data,'$.ingested'),'Z'))||'Z',
+		       coalesce(max(CASE WHEN json_extract(data,'$.kind')='connection_test'
+		                THEN rtrim(json_extract(data,'$.ingested'),'Z') END)||'Z','')
+		FROM events WHERE w=? GROUP BY w,substr(id,1,32)
+		ON CONFLICT(w,device) DO UPDATE SET last_event=excluded.last_event, verified_at=excluded.verified_at
+		WHERE last_event<>excluded.last_event OR verified_at<>excluded.verified_at`, w); err != nil {
+		return err
+	}
+	if n, err := result.RowsAffected(); err != nil || n == 0 {
 		return err
 	}
 	if _, err := tx.Exec(`UPDATE fleet_totals SET events=(SELECT coalesce(sum(events),0)

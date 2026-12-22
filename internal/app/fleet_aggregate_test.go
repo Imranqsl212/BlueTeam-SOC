@@ -26,9 +26,9 @@ import (
 // correctness checks and the bounded database-only benchmark below.
 func replayFleetPage(tx *sql.Tx, w string, byID map[string]*fleetDevice) error {
 	for _, d := range byID {
-		if err := tx.QueryRow(`SELECT count(*),coalesce(max(json_extract(data,'$.ingested')),''),
+		if err := tx.QueryRow(`SELECT count(*),coalesce(max(replace(json_extract(data,'$.ingested'),'Z',''))||'Z',''),
 			coalesce(max(CASE WHEN json_extract(data,'$.kind')='connection_test'
-			THEN json_extract(data,'$.ingested') END),''),
+			THEN replace(json_extract(data,'$.ingested'),'Z','') END)||'Z',''),
 			coalesce(max(CASE WHEN json_extract(data,'$.kind')='process_start' THEN ts END),'')
 			FROM events WHERE w=? AND id>=? AND id<?`,
 			w, d.ID+":", d.ID+";").Scan(&d.Events, &d.LastEvent, &d.VerifiedAt, &d.LastProcessStart); err != nil {
@@ -562,7 +562,7 @@ func TestFleetIngestionHealthRollup(t *testing.T) {
 	check := func(n, commits int) {
 		t.Helper()
 		var latest string
-		if err := s.DB.QueryRow("SELECT coalesce(max(stamp),'') FROM audit WHERE w=? AND action='fleet ingest'", d.Workspace).Scan(&latest); err != nil {
+		if err := s.DB.QueryRow("SELECT coalesce(max(replace(stamp,'Z',''))||'Z','') FROM audit WHERE w=? AND action='fleet ingest'", d.Workspace).Scan(&latest); err != nil {
 			t.Fatal(err)
 		}
 		v, err := s.IngestionHealthReport(t.Context(), d.Workspace)

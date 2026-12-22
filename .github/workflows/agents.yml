@@ -47,22 +47,25 @@ jobs:
           - runner: windows-2025
             target: windows-amd64
             smoke: --smoke
-          - runner: windows-2025
+          - runner: windows-11-arm
             target: windows-arm64
+            smoke: --smoke
           - runner: ubuntu-24.04
             target: linux-amd64
             rust: x86_64-unknown-linux-musl
             smoke: --smoke
-          - runner: ubuntu-24.04
+          - runner: ubuntu-24.04-arm
             target: linux-arm64
             rust: aarch64-unknown-linux-musl
+            smoke: --smoke
           - runner: macos-15
             target: darwin-arm64
             rust: aarch64-apple-darwin
             smoke: --smoke
-          - runner: macos-15
+          - runner: macos-15-intel
             target: darwin-amd64
             rust: x86_64-apple-darwin
+            smoke: --smoke
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     steps:
@@ -76,6 +79,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24.16.0'
+          package-manager-cache: false
       - run: go mod download
       - run: go mod verify
       - name: Prepare the pinned Rust toolchain for this target
@@ -134,6 +138,10 @@ jobs:
             target: linux-amd64
           - runner: macos-15
             target: darwin-arm64
+          - runner: macos-15-intel
+            target: darwin-amd64
+          - runner: ubuntu-24.04-arm
+            target: linux-arm64
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -145,6 +153,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24.16.0'
+          package-manager-cache: false
       - name: Require the selected native platform and prepare the client
         shell: bash
         env:

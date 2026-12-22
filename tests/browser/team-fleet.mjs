@@ -508,17 +508,89 @@ async function grantExpiryFixture(page, origin, result, positiveControl = false)
     await page.unroute('**/*', intercept)
   }
 }
-const grant = async (alias, profile) =>
-  JSON.stringify(
-    await api('fleet/grants', {
-      alias,
-      os: 'linux',
-      arch,
-      profile,
-      group: 'isolated',
-      tags: ['lab'],
-    }),
-  )
+// Keep a direct grant API check independent of both installed devices.
+// The Windows instructions exercise replaces this unused grant for the
+// same alias. Neither Windows invitation is delivered to a guest.
+async function checkGrantAPI() {
+  const spec = { alias: 'windows-check', os: 'windows', arch: 'amd64', profile: 'minimal' }
+  await request('reader', 'fleet/grants', spec, 403)
+  const grant = await api('fleet/grants', spec)
+  for (const [key, value] of Object.entries(spec)) assert.equal(grant[key], value)
+  assert(/^[a-f0-9]{32}$/.test(grant.expected_device_id))
+  return grant.expected_device_id
+}
+
+async function downloadGrant(page, alias, profile) {
+  const add = page.locator('.fc-add')
+  await button(add, 'Create single-use grant').click()
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    button(add, 'Download grant').click(),
+  ])
+  try {
+    assert.equal(download.suggestedFilename(), 'enroll-' + alias + '.json')
+    const bytes = await readFile(await download.path())
+    const grant = JSON.parse(bytes)
+    assert(grant.alias === alias && grant.profile === profile)
+    assert(grant.os === 'linux' && grant.arch === arch)
+    assert.equal(grant.origin, 'https://127.0.0.1:' + port)
+    assert(/^[a-f0-9]{32}$/.test(grant.expected_device_id))
+    await add.locator('[data-phase="waiting"]').waitFor()
+    assert((await add.locator('.fc-enrollment').innerText()).includes(grant.expected_device_id))
+    return { bytes, id: grant.expected_device_id }
+  } finally {
+    await download.delete()
+  }
+}
+
+// Keep the original ordering: add the second device after the case edit
+// race. Close this temporary admin context before timing the two analysts.
+async function enrollMinimal(device) {
+  const page = await screen('manager', origin)
+  try {
+    await button(page, 'Add server').click()
+    const add = page.locator('.fc-add')
+    await add.getByLabel('Operating system').selectOption('linux')
+    await add.getByLabel('Architecture').selectOption(arch)
+    await add.getByLabel('Device alias').fill('lab-lily')
+    await add.getByLabel('Collection profile').selectOption('minimal')
+    await add.getByLabel('Group', { exact: true }).fill('isolated')
+    await add.getByLabel('Tags, comma separated', { exact: true }).fill('lab')
+    assert.equal(await add.getByLabel('Process scope').count(), 0)
+    assert((await add.innerText()).includes('No process inventory'))
+    if (verifiedArchive) {
+      // Reuse only the pinned archive staged for the first host.
+      await add.getByText('Check archive · ' + verifiedArchive.name, { exact: true }).click()
+      await add.getByLabel('Trusted SHA-256').fill(sha256(verifiedArchive.buffer))
+      await add.getByLabel('Agent archive').setInputFiles(path.join(tmp, verifiedArchive.name))
+      await add.locator('[data-archive="match"]').waitFor()
+    }
+    assert(await button(add, 'Create single-use grant').isDisabled())
+    await add.getByRole('checkbox').check()
+    const grant = await downloadGrant(page, 'lab-lily', 'minimal')
+    if (!installer) await add.getByLabel('Install method').selectOption('pair')
+    const commands = await add.locator('pre').innerText()
+    assert(commands.includes('bluesoc-agent check -grant enroll-lab-lily.json'))
+    assert(commands.includes('bluesoc-agent run -state ./device -dry-run'))
+    assert(!commands.includes('-process-scope'))
+    await device.enroll(grant.bytes)
+    await add.locator('[data-phase="verified"]').waitFor()
+    device.run(true)
+    await add.locator('[data-phase="received"]').waitFor()
+    assert((await add.locator('.fc-enrollment').innerText()).includes(grant.id))
+    assert.equal(await button(add, 'Download grant').count(), 0)
+    assert.equal(await add.locator('pre').count(), 0)
+    const registered = await getDevice('lab-lily')
+    assert.equal(registered.id, grant.id)
+    assert.equal(registered.profile, 'minimal')
+    assert.equal(registered.group, 'isolated')
+    assert.deepEqual(registered.tags, ['lab'])
+    assert(registered.readings.length > 0 && registered.last_process_start === '')
+    console.log('Second device verified in Add server', elapsed())
+  } finally {
+    await page.context().close()
+  }
+}
 const timeout = setTimeout(() => {
   for (const child of servers) child.kill('SIGTERM')
   void browser?.close()
@@ -586,6 +658,7 @@ try {
   console.log('Two UI servers and clean browser ready', elapsed())
   const manager = await screen('manager', origin)
   await grantExpiryFixture(manager, origin, result)
+  const unusedID = await checkGrantAPI()
   await button(manager, 'Add server').click()
   console.log('Opening Add server', elapsed())
   const add = manager.locator('.fc-add')
@@ -611,6 +684,8 @@ try {
   await add.getByRole('checkbox').check()
   await button(manager, 'Create single-use grant').click()
   const powershell = await add.locator('pre').innerText()
+  const replacement = await add.locator('.fc-enrollment').innerText()
+  assert(replacement.includes('Expected ID') && !replacement.includes(unusedID))
   assert(
     powershell.includes('bluesoc-setup.exe install') &&
       powershell.includes('bluesoc-agent.exe check -grant -'),
@@ -663,12 +738,7 @@ try {
     result.archive_sha256 = checksum
   }
   await shot(manager, 'enrollment')
-  await button(manager, 'Create single-use grant').click()
-  const [download] = await Promise.all([
-    manager.waitForEvent('download'),
-    button(manager, 'Download grant').click(),
-  ])
-  assert.equal(download.suggestedFilename(), 'enroll-lab-iris.json')
+  const firstGrant = await downloadGrant(manager, 'lab-iris', 'standard')
   const setup = await add.locator('pre').innerText()
   assert(setup.includes('./bluesoc-setup install -dir ./tools'))
   assert(
@@ -679,12 +749,9 @@ try {
   assert(instructions.includes('./bluesoc-agent check -grant enroll-lab-iris.json'))
   assert(instructions.includes('./bluesoc-agent run -state ./device -process-scope pid:$APP_PID'))
   if (installer) await add.getByLabel('Install method').selectOption('setup')
-  const firstGrant = await readFile(await download.path())
-  await download.delete()
-  await add.locator('[data-phase="waiting"]').waitFor()
   const a = await devices.linux(port)
-  await a.enroll(firstGrant)
-  assert.equal((await getDevice('lab-iris')).id, JSON.parse(firstGrant.toString()).expected_device_id)
+  await a.enroll(firstGrant.bytes)
+  assert.equal((await getDevice('lab-iris')).id, firstGrant.id)
   await add.locator('[data-phase="verified"]').waitFor()
   a.run()
   await add.locator('[data-phase="received"]').waitFor()
@@ -852,8 +919,7 @@ try {
   const historical = await api(casePath + '/replay?version=' + winner.version)
   assert(historical.events.some((e) => e.id === id))
   const b = await devices.linux(port)
-  await b.enroll(await grant('lab-lily', 'minimal'))
-  b.run(true)
+  await enrollMinimal(b)
   const next = await until(async () => {
     const d = await getDevice('lab-lily')
     return d?.events > 1 && d

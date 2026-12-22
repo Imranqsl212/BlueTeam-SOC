@@ -1,0 +1,103 @@
+name: Two Linux devices with released Blue SOC
+
+'on':
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pair:
+    name: Two isolated devices / ${{ matrix.arch }}
+    if: github.ref == 'refs/heads/main'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+            rust: x86_64-unknown-linux-musl
+            sha: b4a16cda5a8b0ef6e90ff70963330d3ddce80e7f5c369bff963de4575e8a2ec3
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+            rust: aarch64-unknown-linux-musl
+            sha: 125a1f766a909e53adb827d9981c6d9637f2987860ad5d62433359b90125218f
+    env:
+      GOTOOLCHAIN: local
+      GOWORK: 'off'
+      GOVCS: '*:off'
+      RUSTUP_TOOLCHAIN: '1.88.0'
+      ARCH: ${{ matrix.arch }}
+      BLUE_DOCKER_CONTEXT: default
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version: '1.26.4'
+          cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.16.0'
+          package-manager-cache: false
+      - name: Check the source and packaged server before extraction
+        env:
+          ARCHIVE_SHA256: ${{ matrix.sha }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(go env GOHOSTOS)-$(go env GOHOSTARCH)" = "linux-$ARCH"
+          base=https://github.com/Imranqsl212/BlueTeam-SOC/releases/download/v0.2.0-rc.2
+          rev=080669dc3fc9591f64a8bee89be3b62099e86e7b
+          mkdir -m700 bin .work .work/fleet-lab .work/kit .work/src
+          cd .work
+          for name in source "lite-linux-$ARCH"; do
+            curl -q --proto '=https' --proto-redir '=https' -fsSL --retry 2 --max-time 180 \
+              -o "$name.tar.gz" "$base/blue-soc-$name.tar.gz"
+          done
+          echo "30fc75c190e2a557fdd3efe83b4643e16693a02943dabfd4e6e9240ce03530ea  source.tar.gz" | sha256sum -c -
+          echo "$ARCHIVE_SHA256  lite-linux-$ARCH.tar.gz" | sha256sum -c -
+          tar -xzf source.tar.gz -C src
+          tar -xzf "lite-linux-$ARCH.tar.gz" -C kit bin/bluesoc SOURCE_REVISION
+          test "$(cat src/SOURCE_REVISION)" = "$rev"
+          test "$(cat kit/SOURCE_REVISION)" = "$rev"
+          install -m 700 kit/bin/bluesoc ../bin/bluesoc
+          sha256sum ../bin/bluesoc
+      - name: Prepare the private lab and build the agent from the released source
+        run: |
+          set -euo pipefail
+          umask 077
+          npm ci --ignore-scripts --no-audit --no-fund
+          node node_modules/playwright-core/cli.js install --with-deps chromium
+          rustup toolchain install 1.88.0 --profile minimal --target ${{ matrix.rust }} --no-self-update
+          (
+            cd .work/src
+            go mod download
+            go mod verify
+            node ops/agent/platform.mjs "linux-$ARCH" installer
+            python3 -I -B ops/agent/archive.py "linux-$ARCH" installer ..
+          )
+          CGO_ENABLED=0 GOPROXY=off go build -mod=readonly -trimpath -o .work/fleet-lab/lab-loopback ./tests/fleetlab
+          test "$(docker --context default context inspect default --format '{{.Endpoints.docker.Host}}')" = unix:///var/run/docker.sock
+          image=rust@sha256:38bc5a86d998772d4aec2348656ed21438d20fcdce2795b56ca434cf21430d89
+          docker --context default pull "$image"
+          test "$(docker --context default image inspect --format '{{.Architecture}}' "$image")" = "$ARCH"
+          if ! docker --context default image inspect rust:1.88-slim-bookworm >/dev/null 2>&1; then
+            docker --context default tag "$image" rust:1.88-slim-bookworm
+          fi
+          test "$(docker --context default image inspect --format '{{.Id}}' "$image")" = \
+            "$(docker --context default image inspect --format '{{.Id}}' rust:1.88-slim-bookworm)"
+      - name: Verify both grants, the original event, restart, paired restore and revocation
+        run: |
+          set -euo pipefail
+          umask 077
+          export PATH="/usr/lib/postgresql/16/bin:$PATH"
+          export BROWSER_PATH="$(node -p "require('playwright-core').chromium.executablePath()")"
+          node tests/fleetlab/release.mjs "$ARCH"

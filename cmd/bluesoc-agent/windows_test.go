@@ -69,6 +69,7 @@ func TestWindowsAgentLoopbackEnrollment(t *testing.T) {
 		sync.Mutex
 		device           string
 		accepted         int
+		heartbeats       int
 		failed           []byte
 		initial, rotated [32]byte
 	}
@@ -83,11 +84,26 @@ func TestWindowsAgentLoopbackEnrollment(t *testing.T) {
 		}
 		fingerprint := sha256.Sum256(peer.PeerCertificates[0].Raw)
 		if len(rows) == 0 {
-			// rotate confirms the new certificate with an empty authenticated batch.
-			if d.ID != receipt.device || receipt.accepted != 3 || fingerprint == receipt.initial {
+			// Rotation first confirms the persisted certificate in case a
+			// previous activation was interrupted. The second heartbeat must
+			// confirm a different certificate without advancing the queue.
+			if d.ID != receipt.device || receipt.accepted != 3 {
 				return fleet.Receipt{}, fleet.ErrInvalid
 			}
-			receipt.rotated = fingerprint
+			switch receipt.heartbeats {
+			case 0:
+				if fingerprint != receipt.initial {
+					return fleet.Receipt{}, fleet.ErrInvalid
+				}
+			case 1:
+				if fingerprint == receipt.initial {
+					return fleet.Receipt{}, fleet.ErrInvalid
+				}
+				receipt.rotated = fingerprint
+			default:
+				return fleet.Receipt{}, fleet.ErrInvalid
+			}
+			receipt.heartbeats++
 			return fleet.Receipt{}, nil
 		}
 		if len(rows) != 1 {
@@ -242,6 +258,7 @@ func TestWindowsAgentLoopbackEnrollment(t *testing.T) {
 	invoke("verify", state, nil)
 	queue(3, 0)
 	invoke("rotate", state, nil)
+	queue(3, 0)
 	if err := manager.Revoke(workspace, device.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -255,7 +272,8 @@ func TestWindowsAgentLoopbackEnrollment(t *testing.T) {
 	}
 	receipt.Lock()
 	defer receipt.Unlock()
-	if receipt.accepted != 3 || receipt.device != device.ID || receipt.failed == nil || receipt.rotated == ([32]byte{}) || receipt.rotated == receipt.initial {
-		t.Fatal("registration, two accepted markers and a distinct rotated certificate expected")
+	if receipt.accepted != 3 || receipt.device != device.ID || receipt.failed == nil ||
+		receipt.heartbeats != 2 || receipt.rotated == ([32]byte{}) || receipt.rotated == receipt.initial {
+		t.Fatal("expected registration, two accepted markers and both rotation confirmations")
 	}
 }

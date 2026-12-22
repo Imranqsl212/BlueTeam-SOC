@@ -6,6 +6,8 @@ import (
 	"bytes"
 	"path/filepath"
 	"testing"
+
+	"bluesoc/internal/privatefs"
 )
 
 // The native Windows job selects TestWindows*. Exercise the actual SQLite
@@ -19,6 +21,13 @@ func TestWindowsIndexedReceiverPublication(t *testing.T) {
 	marker := registryBytes(t, dir, "registry.json")
 	if first.indexID == "" || bytes.Equal(marker, original) || !bytes.Equal(marker, first.marker()) {
 		t.Fatal("indexed receiver did not publish its marker")
+	}
+	// Check the final names after both moves. CheckFile requires a protected
+	// DACL on Windows, unlike CheckDatabaseFile for SQLite-created sidecars.
+	for _, name := range []string{indexName, "registry.json"} {
+		if err := privatefs.CheckFile(filepath.Join(dir, name)); err != nil {
+			t.Fatalf("published %s lost its private owner or permissions: %v", name, err)
+		}
 	}
 	reopened := openIndexTest(t, dir, nil)
 	if reopened.indexID != first.indexID || reopened.CAPEM() != v1.CAPEM() ||

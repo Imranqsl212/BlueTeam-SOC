@@ -132,7 +132,9 @@ func (m *Manager) stageIndex(state *registry, source string) error {
 			return ErrUnavailable
 		}
 	}
-	f, err := os.CreateTemp(m.dir, ".index-")
+	// Create the stage with the same explicit owner and private permissions
+	// as the marker. The Windows token's default owner can differ from the user.
+	f, err := privatefs.OpenNew(filepath.Join(m.dir, ".index-"+rand.Text()))
 	if err != nil {
 		return err
 	}

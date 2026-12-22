@@ -115,8 +115,23 @@ jobs:
           foreach ($name in 'SHA256SUMS','install-windows.ps1','one-command.txt','blue-soc-lite-windows-amd64.zip') {
               Invoke-WebRequest -Uri "$base/$name" -OutFile "release/windows/$name" -TimeoutSec 180
           }
-      - name: Install without development tools and exercise a disposable profile
-        shell: ${{ matrix.shell }}
+      - name: Install without development tools using Windows PowerShell
+        if: matrix.shell == 'powershell'
+        shell: powershell
+        env:
+          VERIFIED_SHA: ${{ inputs.published_manifest || needs.build.outputs.manifest }}
+          ONLINE: ${{ inputs.published_manifest != '' }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:Path = "$PSHOME;$env:SystemRoot\System32;$env:SystemRoot"
+          foreach ($tool in 'go.exe','node.exe','make.exe','gcc.exe','cl.exe') {
+              if (Get-Command $tool -ErrorAction SilentlyContinue) { throw 'Unexpected development tool on PATH.' }
+          }
+          $PSVersionTable.PSVersion.ToString()
+          ./tests/windows/lite.ps1 -PackageDir release/windows -ManifestSha256 $env:VERIFIED_SHA -ExpectedRevision $env:GITHUB_SHA -Online:($env:ONLINE -eq 'true')
+      - name: Install without development tools using PowerShell 7
+        if: matrix.shell == 'pwsh'
+        shell: pwsh
         env:
           VERIFIED_SHA: ${{ inputs.published_manifest || needs.build.outputs.manifest }}
           ONLINE: ${{ inputs.published_manifest != '' }}

@@ -1,4 +1,4 @@
-// Run with node tests/browser/static-demo.mjs [chromium|firefox|webkit]. No application build or service is required.
+// Run with node tests/browser/static-demo.mjs [chromium|firefox|webkit] [--published]. No application build or service is required.
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { existsSync } from 'node:fs'
@@ -6,7 +6,9 @@ import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { chromium, firefox, webkit } from 'playwright-core'
 const engine = { chromium, firefox, webkit }[process.argv[2] || 'chromium']
-assert(engine, 'Expected chromium, firefox or webkit')
+assert([chromium, firefox, webkit].includes(engine), 'Expected chromium, firefox or webkit')
+const published = process.argv[3] === '--published'
+assert(process.argv.length <= 3 || (published && process.argv.length === 4), 'Unexpected arguments')
 
 const html = new URL('../../docs/demo/index.html', import.meta.url)
 const documentBytes = await readFile(html)
@@ -46,12 +48,30 @@ async function exercise(url, width, height, mobile, zoom = false) {
     serviceWorkers: 'block',
   })
   const errors = []
-  await context.route('**/*', (route) => {
+  await context.route('**/*', async (route) => {
     const request = route.request()
-    if (request.url() === url.href && request.isNavigationRequest() && request.method() === 'GET')
-      return route.continue()
-    errors.push('Unexpected request ' + request.url())
-    return route.abort()
+    if (
+      request.url() !== url.href ||
+      !request.isNavigationRequest() ||
+      request.method() !== 'GET' ||
+      request.postData() !== null
+    ) {
+      errors.push('Unexpected request from the demo')
+      return route.abort()
+    }
+    if (!published) return route.continue()
+    // Do not run a redirected or changed copy. Intercept both the initial
+    // navigation and the reload before the document reaches the browser.
+    const response = await route.fetch({ maxRedirects: 0, timeout: 15000 })
+    if (
+      response.status() !== 200 ||
+      response.url() !== url.href ||
+      !(await response.body()).equals(documentBytes)
+    ) {
+      errors.push('Published document differs from the reviewed HTML')
+      return route.abort()
+    }
+    return route.fulfill({ response })
   })
   const page = await context.newPage()
   page.setDefaultTimeout(4000)
@@ -81,7 +101,10 @@ async function exercise(url, width, height, mobile, zoom = false) {
     assert.deepEqual(layout.outside, [], 'header or navigation clipped at ' + width)
   }
   try {
-    await page.goto(url.href)
+    await page.goto(url.href, { timeout: published ? 20000 : 4000 })
+    assert.equal(await page.locator('form,script[src],iframe,[formaction]').count(), 0)
+    assert.equal(await page.locator('input').count(), 1)
+    assert.equal(await page.locator('input').getAttribute('id'), 'draft')
     if (fileInWebKit) await context.setOffline(true)
     if (zoom) {
       await page.evaluate(() => {
@@ -213,7 +236,7 @@ async function exercise(url, width, height, mobile, zoom = false) {
     await click('Сравнить правила')
     await click('Сохранить тест')
     if (fileInWebKit) await context.setOffline(false)
-    await page.reload()
+    await page.reload({ timeout: published ? 20000 : 4000 })
     assert.equal(await root.getAttribute('lang'), 'en')
     assert.equal(await at('test').isDisabled(), true)
     assert.equal(await at('verdict').textContent(), '')
@@ -229,6 +252,9 @@ async function exercise(url, width, height, mobile, zoom = false) {
         (zoom ? ' · 200% CSS' : '') +
         ' · EN/RU, eight events, comparison, regression, restore, reset and reload',
     )
+  } catch (error) {
+    if (errors.length) throw new Error(errors.join(', '), { cause: error })
+    throw error
   } finally {
     await context.close()
   }
@@ -239,14 +265,18 @@ const server = createServer((req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(documentBytes)
 })
 try {
-  await exercise(html, 1366, 768, false)
-  server.listen(0, '127.0.0.1')
-  await once(server, 'listening')
-  const hosted = new URL('http://127.0.0.1:' + server.address().port + '/BlueTeam-SOC/')
+  if (!published) {
+    server.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+  }
+  const hosted = published
+    ? new URL('https://imranqsl212.github.io/BlueTeam-SOC/')
+    : new URL('http://127.0.0.1:' + server.address().port + '/BlueTeam-SOC/')
+  await exercise(published ? hosted : html, 1366, 768, false)
   await exercise(hosted, 390, 844, true)
   await exercise(hosted, 320, 568, true)
   await exercise(hosted, 1440, 940, false, true)
 } finally {
-  server.close()
+  if (server.listening) server.close()
   await browser.close()
 }

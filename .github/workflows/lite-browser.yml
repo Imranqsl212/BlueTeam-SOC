@@ -2,18 +2,23 @@ name: Browser journeys on released Lite packages
 
 'on':
   workflow_dispatch:
+    inputs:
+      pages_only:
+        description: Check only the exact published Pages demo in three browser engines
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.pages_only }}
   cancel-in-progress: true
 
 jobs:
   browser:
     name: Published browser check / ${{ matrix.target }}
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && !inputs.pages_only
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     strategy:
@@ -50,3 +55,25 @@ jobs:
         env:
           EXPECTED_TARGET: ${{ matrix.target }}
         run: node tests/browser/release.mjs --online
+
+  pages:
+    name: Published demo / exact Pages document
+    if: github.ref == 'refs/heads/main' && inputs.pages_only
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.16.0'
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node node_modules/playwright-core/cli.js install --with-deps chromium firefox webkit
+      - name: Check the public document and the local copy in English and Russian
+        run: |
+          for engine in chromium firefox webkit; do
+            node tests/browser/static-demo.mjs "$engine"
+            node tests/browser/static-demo.mjs "$engine" --published
+          done

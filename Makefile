@@ -101,7 +101,7 @@ release-test:
 	python3 -I -B ops/protection/gateway/linux/test_kit.py
 	python3 -I -B ops/agent/test_archive.py
 	python3 -I -B ops/agent/test_verify_linux.py
-	node --test ops/local/candidate-sbom.test.mjs ops/local/package.test.mjs ops/local/release-preview.test.mjs ops/local/sbom.test.mjs tests/release/release-check.mjs tests/release/public-docs.mjs tests/release/sbom.mjs
+	node --test tests/release/gate-evidence.test.mjs ops/local/candidate-sbom.test.mjs ops/local/package.test.mjs ops/local/release-preview.test.mjs ops/local/sbom.test.mjs tests/release/release-check.mjs tests/release/public-docs.mjs tests/release/sbom.mjs
 	node tests/release/docs-links.mjs
 	node tests/release/licenses.mjs --self-test
 	node tests/release/support-matrix.mjs --self-test
@@ -150,6 +150,11 @@ endif
 	@case "$$(uname -s)" in Darwin|Linux) node tests/serviceinput/verify-exports.mjs bin/bluesoc && node tests/serviceinput/verify-pair.mjs bin/bluesoc ;; *) echo 'SKIP optional POSIX export and pairing CLI checks' ;; esac
 verify-team:
 	sh ops/team/check.sh
+.PHONY: verify-team-hundred verify-team-hundred-soak
+verify-team-hundred-soak: build
+	node tests/teamdemo/hundred.mjs --ten-minutes
+verify-team-hundred: build
+	node tests/teamdemo/hundred.mjs
 verify-profiles: build
 	@test -n "$$BLUESOC_TEST_POSTGRES" && test -n "$$BLUESOC_TEST_OLLAMA" && test -n "$$BLUESOC_TEST_MODEL" || (echo 'See docs/team.md for the private test cluster and installed model settings' && exit 1)
 	go test -race -p 2 -count=1 -v . ./internal/team ./internal/localmodel ./internal/app ./tests/teamapi

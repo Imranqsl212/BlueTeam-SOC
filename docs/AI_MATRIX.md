@@ -51,6 +51,10 @@ OpenRouter requests weekly text ranking with `output_modalities=text&sort=top-we
 
 The [catalog fixture](../internal/providers/adapters/pool_test.go) on 2026-12-19 retained 100 of 150 eligible models and then all 37 of a shorter list. A separate [browser fixture](../tests/browser/ai-locales.mjs) displayed a stale OpenRouter listing in English and Russian. For 8,000 input tokens and one output token it showed an estimated 0.0010075 USD. The simulator also supplied 100 entries without prices. All showed unavailable rates. No live OpenRouter ranking or price validation was performed.
 
+### Weekly text directory verification
+
+On 27 December 2026 a separate offline replay of the [weekly text directory](https://openrouter.ai/api/v1/models?output_modalities=text&sort=top-weekly) preserved the first 100 distinct eligible IDs in [provider order](https://openrouter.ai/rankings). The public response had 496 entries. Blue SOC retained 467 eligible IDs after excluding 29 moving aliases beginning with `~`. SHA-256 of the original response was `a0e803d1190d2abea7d351f1cefe8848886d4bfcc1353401393381d68efcab56`. The list changes over time. This observation covers directory metadata only. No inference, account eligibility or price was verified on this provider.
+
 ## Who decides what in a case
 
 All ten [roles](../internal/analyst/analyst.go) work offline. One optional primary classification receives linked event types. Up to six optional [reviewers](../internal/analyst/reviews.go) each receive a bounded list of observations. Imported logs are untrusted. The model receives neither raw records nor an execution tool. The application checks decisions against the scoped evidence and supplies the displayed wording and references. A failed check cannot create a verified model finding.

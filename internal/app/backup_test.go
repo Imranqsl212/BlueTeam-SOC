@@ -14,7 +14,7 @@ import (
 	"bluesoc/internal/privatefs"
 )
 
-func snapshotFixture(t *testing.T, path string) *Store {
+func snapshotFixture(t testing.TB, path string) *Store {
 	t.Helper()
 	get := func(name string) string {
 		b, err := os.ReadFile("../../testdata/third-export/" + name)

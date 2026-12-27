@@ -7,7 +7,9 @@
     "G20",
     "G21",
     "G22",
-    "G24"
+    "G23",
+    "G24",
+    "G25"
   ],
   "gates": [
     {
@@ -307,7 +309,7 @@
       "observed": null,
       "evidence_paths": [],
       "checked_at_utc": null,
-      "limitation": "No optional queue or telemetry database is included."
+      "limitation": "Measure optional Team PostgreSQL against independent Lite copies and verify migration, grant checks and paired recovery. No additional queue is claimed."
     },
     {
       "gate_id": "G24",
@@ -333,7 +335,7 @@
       "observed": null,
       "evidence_paths": [],
       "checked_at_utc": null,
-      "limitation": "No live ranking claim is made. Synthetic catalog checks measure ordering only."
+      "limitation": "Require a dated public weekly text directory, its digest and a replay showing 100 distinct eligible entries in the original order. No inference claim."
     }
   ]
 }

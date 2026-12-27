@@ -281,3 +281,43 @@ func TestGeminiMethodExclusions(t *testing.T) {
 		t.Fatal("embedding-only selection caused generation or charged the budget")
 	}
 }
+
+func TestWeeklyDirectorySkipsMovingAliasesAndRetainsExactIDs(t *testing.T) {
+	const listing = `{"data":[
+    {"id":"~fixture/studio-latest","architecture":{"output_modalities":["text"]}},
+    {"id":"fixture/studio-latest","architecture":{"output_modalities":["text"]}},
+    {"id":"~fixture/studio-latest:free","architecture":{"output_modalities":["text"]}},
+    {"id":"fixture/ink","architecture":{"output_modalities":["text"]}}]}`
+	response := listing
+	client := memoryProvider(t, "openrouter", func(r *http.Request) string {
+		if r.Method != "GET" {
+			t.Fatal("generation during discovery")
+		}
+		return response
+	})
+	ctx := t.Context()
+	v, err := client.Catalog(ctx)
+	if err != nil || v.Total != 2 || len(v.Models) != 2 || v.Models[0].ID != "fixture/studio-latest" || v.Models[1].ID != "fixture/ink" {
+		t.Fatal(v, err)
+	}
+	all, err := client.Models(ctx)
+	if err != nil || len(all) != 2 || all[0].ID != "fixture/studio-latest" || all[1].ID != "fixture/ink" {
+		t.Fatal(all, err)
+	}
+	for _, bad := range []string{"~", "~missing-owner", "~~fixture/ink", "~fixture/../ink", "~fixture/ink x", "~fixture/" + strings.Repeat("a", 256)} {
+		response = fmt.Sprintf(`{"data":[{"id":%q}]}`, bad)
+		if _, err = client.Catalog(ctx); !errors.Is(err, ErrResponse) {
+			t.Fatal("malformed entry accepted", err)
+		}
+		if cached, ok := client.CachedCatalog(); !ok || cached.Total != 2 || cached.RetrievedAt != v.RetrievedAt {
+			t.Fatal("failed refresh replaced a good snapshot")
+		}
+	}
+	if ValidModelID("~fixture/ink") {
+		t.Fatal("a moving alias became selectable")
+	}
+	other := memoryProvider(t, "openai", func(*http.Request) string { return listing })
+	if _, err = other.Catalog(ctx); !errors.Is(err, ErrResponse) {
+		t.Fatal("alias allowed in another directory", err)
+	}
+}

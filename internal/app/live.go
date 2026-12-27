@@ -206,7 +206,9 @@ func (s *Store) readLiveBatch(ctx context.Context, workspace string, after int64
 	if err != nil {
 		return nil, err
 	}
-	items := make([]LiveEvent, 0, limit)
+	// Most polls on an open dashboard are empty. Reserve space only after
+	// the first row, and grow to the batch limit only on a real backlog.
+	items := []LiveEvent{}
 	for rows.Next() {
 		var cursor int64
 		var raw string
@@ -227,6 +229,15 @@ func (s *Store) readLiveBatch(ctx context.Context, workspace string, after int64
 				return nil, err
 			}
 		}
+		if len(items) == cap(items) {
+			capacity := limit
+			if len(items) == 0 {
+				capacity = min(8, limit)
+			}
+			next := make([]LiveEvent, len(items), capacity)
+			copy(next, items)
+			items = next
+		}
 		items = append(items, item)
 	}
 	if err := rows.Err(); err != nil {
@@ -239,43 +250,37 @@ func (s *Store) readLiveBatch(ctx context.Context, workspace string, after int64
 	if len(items) == 0 {
 		return items, nil
 	}
-	cases, err := s.liveCases(ctx, workspace)
-	if err != nil {
-		return nil, err
-	}
-	alerts := make(map[string][]model.Alert)
-	for _, c := range cases {
-		for _, alert := range c.Alerts {
-			alerts[alert.EventID] = append(alerts[alert.EventID], alert)
-		}
-	}
+	// Event IDs are unique within a workspace. Retain only alerts for
+	// this page, in incident order, and release each case as we go.
+	positions := make(map[string]int, len(items))
 	for i := range items {
-		if found := alerts[items[i].Event.ID]; len(found) > 0 {
-			items[i].Alerts = append(items[i].Alerts, found...)
-		}
+		positions[items[i].Event.ID] = i
 	}
-	return items, nil
-}
-
-func (s *Store) liveCases(ctx context.Context, workspace string) ([]model.Case, error) {
-	rows, err := s.DB.QueryContext(ctx, "SELECT data FROM incidents WHERE w=? ORDER BY id", workspace)
+	cases, err := s.DB.QueryContext(ctx, "SELECT data FROM incidents WHERE w=? ORDER BY id", workspace)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	out := []model.Case{}
-	for rows.Next() {
+	defer cases.Close()
+	for cases.Next() {
 		var raw string
 		var c model.Case
-		if err := rows.Scan(&raw); err != nil {
+		if err := cases.Scan(&raw); err != nil {
 			return nil, err
 		}
 		if err := decode(raw, &c); err != nil {
 			return nil, fmt.Errorf("decode live case: %w", err)
 		}
-		if !c.Superseded {
-			out = append(out, c)
+		if c.Superseded {
+			continue
+		}
+		for _, alert := range c.Alerts {
+			if i, ok := positions[alert.EventID]; ok {
+				items[i].Alerts = append(items[i].Alerts, alert)
+			}
 		}
 	}
-	return out, rows.Err()
+	if err := cases.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

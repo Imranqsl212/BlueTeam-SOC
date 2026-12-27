@@ -2,6 +2,13 @@
 
 All notable changes are recorded here. Blue SOC follows [the version policy](VERSIONING.md). Dates and release identifiers are added only when an owner approves a release.
 
+## 0.2.0 · Source changes since RC3
+
+- Idle event streams no longer reserve an entire 100-event page on every poll. Alert matching keeps only entries for the requested page.
+- Catalog refresh accepts a weekly text directory containing moving provider aliases. Only eligible exact IDs remain selectable.
+- Run the [100-user Team check](docs/team-hundred.md) against a local disposable installation. Verify concurrent edits, isolation, shared decisions, stream delivery and restart. The ten-minute profile enforces the same deadlines.
+- Verify installation on native runners and review [candidate-bound evidence](docs/release.md) before release. The published RC2 installers remain separate.
+
 ## 0.2.0-rc.3 · 2026-12-27
 
 See the [0.2.0 preview notes](docs/RELEASE_NOTES.md) for the upgrade path and platform limits.

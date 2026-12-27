@@ -81,6 +81,8 @@ Keep the local policy and PostgreSQL grants synchronized. Privileged file and da
 
 ## Repeat the checks
 
+For shared case work, [test 100 simultaneous users](team-hundred.md) with `make verify-team-hundred`. Use `make verify-team-hundred-soak` for ten minutes. Both exercises create their own isolated data and remove it on successful shutdown.
+
 Run `make verify-team` for a disposable PostgreSQL cluster on a private socket, full verification, paired restore and race checks. The command creates a new directory under `/tmp` and stops its own cluster on exit. After a clean shutdown the launcher removes only its own generated test directory. A failed shutdown leaves the cluster on disk for inspection. Run the following to include the real model tests.
 
 ```sh

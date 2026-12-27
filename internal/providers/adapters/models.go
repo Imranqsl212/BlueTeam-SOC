@@ -381,7 +381,12 @@ func (c *Client) list(parent context.Context, weekly bool) ([]Model, error) {
 			case "anthropic":
 				name = row.DisplayName
 			}
-			if !validID(kind, id) || len(name) > 512 || !utf8.ValidString(name) || strings.IndexFunc(name, catalogControl) >= 0 ||
+			// A weekly directory may also list moving provider aliases, such
+			// as ~publisher/family-latest. They are not selectable model IDs.
+			// Validate their metadata and exclude them without rewriting the
+			// ID to a different (potentially billable) route.
+			alias := kind == "openrouter" && len(id) <= 256 && strings.HasPrefix(id, "~") && strings.Count(id, "/") == 1 && ValidModelID(id[1:])
+			if (!alias && !validID(kind, id)) || len(name) > 512 || !utf8.ValidString(name) || strings.IndexFunc(name, catalogControl) >= 0 ||
 				privateValue(id) || privateValue(name) {
 				return nil, ErrResponse
 			}
@@ -394,6 +399,9 @@ func (c *Client) list(parent context.Context, weekly bool) ([]Model, error) {
 			}
 			if privateValue(entry.InputUSDPerToken) || privateValue(entry.OutputUSDPerToken) {
 				return nil, ErrResponse
+			}
+			if alias {
+				continue
 			}
 			if index, duplicate := seen[id]; duplicate {
 				// A conflicting duplicate cannot erase an explicit negative.

@@ -1,4 +1,12 @@
-# Blue SOC 0.2.0-rc.3
+# Blue SOC 0.2.0 source
+
+[Build and run](../README.md#run-the-demo) · [100-user check](team-hundred.md) · [Первые шаги](../README.ru.md) · [Verification record](STATUS.md)
+
+This revision reduces memory allocation when a dashboard is waiting for new events. A weekly model directory containing moving aliases can refresh without losing selectable entries. The [Team exercise](team-hundred.md) covers concurrent edits, restart and visibility across two application processes. The exercise uses synthetic clients on one machine. Test your own access path and capacity before rolling out to a team.
+
+The Services API, storage changes, access boundaries and recovery instructions below still apply. This source update introduces no additional schema change. Keep the current programs and a tested paired backup before upgrading. The original RC2 installers remain pinned to their own version.
+
+## Blue SOC 0.2.0-rc.3
 
 **Source preview · 27 December 2026** · [Build and run](../README.md#run-the-demo) · [Русский](../README.ru.md) · [Changelog](../CHANGELOG.md)
 

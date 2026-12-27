@@ -1,5 +1,13 @@
 # Blue SOC verification record
 
+## Stability checks · 2026-12-27
+
+The source candidate continues the public RC3 tree. Use [the release checklist](release.md) for the frozen archive and its separate evidence register. The checked-in register is a template. All 25 criteria are required, including the shared PostgreSQL comparison and the dated weekly text directory. RC2 installer pins are unchanged.
+
+- `go test -run '^$' -bench '^BenchmarkLivePoll$' -count=3 -benchtime=200ms -benchmem ./internal/app` measured a median 34,096 allocated bytes per idle SQLite poll before the change and 1,355 afterwards on Apple M1, 8 GiB, Go 1.26.4. The one-row medians were 45,793 and 15,016 bytes. These are allocations per operation, not resident memory. Live replay, scoped authorization and late Fleet replacements retain their existing semantics.
+- The preliminary [100-user trial](team-hundred.md) on a development build checked 10,000 ordered frames, 20 committed decisions, 10 expected revision conflicts, cross-node visibility and a restart. Repeat against a clean build. The [AI matrix](AI_MATRIX.md) distinguishes a dated public directory from inference tests.
+- The targeted live poll, tied timestamp, directory and release criteria tests passed. Native jobs, the longer workload and independent installation must be reviewed against one candidate before a distribution decision. The review record belongs outside the archive it identifies.
+
 ## Public source preview · 2026-12-27
 
 [RC3](RELEASE_NOTES.md) packages the application sources from the local candidate below. The local revision IDs in the development record identify private test snapshots. Use the public tag `v0.2.0-rc.3` to reproduce the source tree. The earlier RC2 installer pins and the separate browser demo are unchanged. Formal release gates remain open.

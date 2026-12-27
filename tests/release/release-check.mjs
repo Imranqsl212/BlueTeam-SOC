@@ -245,8 +245,8 @@ test('the preview cannot drop a shipped capability from the release criteria', (
   const { required_scope_gates: required } = JSON.parse(
     readFileSync(path.join(repository, 'docs/release-gates.json'), 'utf8'),
   )
-  // Platforms, inputs, inference, CLI, Team, simulation, evaluation and the local API.
-  const advertised = ['G16', 'G17', 'G18', 'G19', 'G20', 'G21', 'G22', 'G24']
+  // All scopes are required, including optional infrastructure and dated ranking.
+  const advertised = Array.from({ length: 10 }, (_, i) => 'G' + (16 + i))
   for (const id of advertised) assert(required.includes(id), `${id} must block release until verified`)
 
   const candidate = fixture()

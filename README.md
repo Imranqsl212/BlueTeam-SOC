@@ -1,10 +1,10 @@
 # Blue SOC
 
-[Русский](README.ru.md) · [Interactive demo](https://imranqsl212.github.io/BlueTeam-SOC/) · [Run from source](#run-the-demo) · [RC3 release notes](docs/RELEASE_NOTES.md) · [Apache-2.0](LICENSE)
+[Русский](README.ru.md) · [Interactive demo](https://imranqsl212.github.io/BlueTeam-SOC/) · [Run from source](#run-the-demo) · [Release notes](docs/RELEASE_NOTES.md) · [Apache-2.0](LICENSE)
 
 Blue SOC is a self-hosted workbench for investigating website and API incidents. Trace one request across proxy and application logs, save the evidence in a case and turn it into a regression test for your detection rules.
 
-**RC3 source preview** includes Services, a local Inbox and offline rule checks for CI. The browser demo covers one synthetic investigation. Prebuilt installers still target [Lite RC2](https://github.com/Imranqsl212/BlueTeam-SOC/releases/tag/v0.2.0-rc.2).
+**Build from source** for Services, a local Inbox and offline rule checks for CI. [Test 100 concurrent users](docs/team-hundred.md) in an isolated Team setup. The browser demo covers one synthetic investigation. Prebuilt installers still target [Lite RC2](https://github.com/Imranqsl212/BlueTeam-SOC/releases/tag/v0.2.0-rc.2).
 
 ## Investigate three exports
 
@@ -42,7 +42,7 @@ Leave the terminal open. When finished, run `make stop` in a second terminal in 
 
 After building, run `bin/bluesoc rules test --suite tests/rules` from the project root. Both synthetic cases should pass. Then run `bin/bluesoc rules test --suite tests/rules/third-export.yaml --variant broken`. The draft misses the required event `e06` and exits with code `1`. [Use the result in CI](docs/rules-ci.md).
 
-## Investigate a service incident in RC3
+## Investigate a service incident
 
 [Daily service workflow](docs/daily-service.md) · [Check rule impact](docs/rule-impact.md) · [Test rules in CI](docs/rules-ci.md)
 

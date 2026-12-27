@@ -1,0 +1,223 @@
+# Each native runner tests its own build from the selected immutable revision.
+# No package, evidence, cache or credentials are transferred between jobs.
+name: Native candidate lifecycle
+
+'on':
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lite:
+    name: Candidate / ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15-intel
+            target: darwin-amd64
+          - runner: macos-15
+            target: darwin-arm64
+          - runner: ubuntu-24.04
+            target: linux-amd64
+          - runner: ubuntu-24.04-arm
+            target: linux-arm64
+          - runner: windows-2025
+            target: windows-amd64
+          - runner: windows-11-arm
+            target: windows-arm64
+    env:
+      EXPECTED_TARGET: ${{ matrix.target }}
+      GOWORK: 'off'
+      GOTOOLCHAIN: local
+      CGO_ENABLED: '1'
+      GOVCS: '*:off'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version: '1.26.4'
+          cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.16.0'
+          package-manager-cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+        if: matrix.target != 'windows-arm64'
+      - name: Verify the native environment and prepare build dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain --untracked-files=all)"
+          printf 'Candidate %s, tree %s, target %s\n' "$GITHUB_SHA" "$(git rev-parse 'HEAD^{tree}')" "$EXPECTED_TARGET"
+          test "$(go env GOHOSTOS)-$(go env GOHOSTARCH)" = "$EXPECTED_TARGET"
+          test "$(go env GOOS)-$(go env GOARCH)" = "$EXPECTED_TARGET"
+          test "$(node -p "(process.platform==='win32'?'windows':process.platform)+'-'+(process.arch==='x64'?'amd64':process.arch)")" = "$EXPECTED_TARGET"
+          if test "$RUNNER_OS" = macOS; then test "$(sysctl -in sysctl.proc_translated || true)" != 1; fi
+          go version
+          node --version
+          go mod download
+          go mod verify
+          npm ci --no-audit --no-fund --ignore-scripts
+          npm run typecheck
+          npm run build
+          cp web/index.html web/dist/index.html
+          test -z "$(git status --porcelain --untracked-files=all)"
+      - name: Rebuild the reviewed source and record its digest
+        if: matrix.target == 'linux-amd64'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sh ops/linux/source.sh
+          sha256sum -c release/blue-soc-source.tar.gz.sha256
+          test "$(tar -xOf release/blue-soc-source.tar.gz SOURCE_REVISION)" = "$GITHUB_SHA"
+      - name: Prepare a pinned native C compiler for Windows ARM64
+        if: matrix.target == 'windows-arm64'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'Arm64') {
+              throw 'Expected Windows ARM64.'
+          }
+          # The Windows ARM64 digest is from https://ziglang.org/download/index.json.
+          $toolchain = 'zig-aarch64-windows-0.14.1'
+          $archive = Join-Path $env:RUNNER_TEMP "$toolchain.zip"
+          Invoke-WebRequest -Uri "https://ziglang.org/download/0.14.1/$toolchain.zip" -OutFile $archive -TimeoutSec 240
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne 'b5aac0ccc40dd91e8311b1f257717d8e3903b5fefb8f659de6d65a840ad1d0e7') {
+              throw 'Unexpected Zig checksum.'
+          }
+          & "$env:SystemRoot\System32\tar.exe" -xf $archive -C $env:RUNNER_TEMP
+          if ($LASTEXITCODE -ne 0) { throw 'Compiler extraction failed.' }
+          $dir = Join-Path $env:RUNNER_TEMP $toolchain
+          if ((& "$dir\zig.exe" version) -ne '0.14.1') { throw 'Unexpected compiler version.' }
+          $dir >> $env:GITHUB_PATH
+          'CC=zig cc -target aarch64-windows-gnu' >> $env:GITHUB_ENV
+          'CXX=zig c++ -target aarch64-windows-gnu' >> $env:GITHUB_ENV
+          'CGO_CFLAGS=-O2 -g0' >> $env:GITHUB_ENV
+          'CGO_LDFLAGS=-O2 -g0' >> $env:GITHUB_ENV
+          'GOMAXPROCS=2' >> $env:GITHUB_ENV
+      - name: Exercise service registration, offline inputs and API contracts
+        env:
+          GOPROXY: 'off'
+        shell: bash
+        run: |
+          set -euo pipefail
+          go test -mod=readonly -count=1 -p 2 -run '^Test(PrivateNativeJobs|FleetTiedBackfill|FleetBackfillSupersedes|ServiceOpenAPI|ServiceEdgeDecisions|ServiceEndToEnd|ServiceImportBounds|ServiceExportReview|PrepareExport|CheckPair)' . ./internal/app ./tests/contract
+      - name: Prepare Chromium and the pinned RC2 rollback fixture
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if test "$RUNNER_OS" = Linux; then
+            node node_modules/playwright-core/cli.js install --with-deps chromium
+          else
+            node node_modules/playwright-core/cli.js install chromium
+          fi
+          # lite-native verifies the previous archive against the pinned installer before use.
+          curl -q -fsSL --proto '=https' --proto-redir '=https' --max-time 120 --retry 2 \
+            -o "$RUNNER_TEMP/rc2.tar.gz" \
+            "https://github.com/Imranqsl212/BlueTeam-SOC/releases/download/v0.2.0-rc.2/blue-soc-lite-$EXPECTED_TARGET.tar.gz"
+      - name: Install, restart, restore, remove and rehearse rollback on POSIX
+        if: runner.os != 'Windows'
+        env:
+          GOPROXY: 'off'
+        shell: bash
+        run: |
+          set -euo pipefail
+          export BLUE_SOC_TEST_KIT_BROWSER=1
+          export BROWSER_PATH="$(node -p "require('playwright-core').chromium.executablePath()")"
+          test -x "$BROWSER_PATH"
+          make build
+          node ops/install/offline.mjs > "$RUNNER_TEMP/kit.json"
+          field() { node -p "require(process.argv[1])[process.argv[2]]" "$RUNNER_TEMP/kit.json" "$1"; }
+          test "$(field target)" = "$EXPECTED_TARGET"
+          test "$(field revision)" = "$GITHUB_SHA"
+          printf 'Installer SHA256 %s, archive SHA256 %s\n' "$(field installer_sha256)" "$(field archive_sha256)"
+          node tests/community/lite-native.mjs --candidate "$(field kit)" "$GITHUB_SHA" \
+            "$(field installer_sha256)" "$(field archive_sha256)" "$RUNNER_TEMP/rc2.tar.gz"
+      - name: Build and inspect a Windows x64 kit without release URLs
+        if: matrix.target == 'windows-amd64'
+        env:
+          GOPROXY: 'off'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -I -B tests/windows/test_package.py
+          go build -mod=readonly -trimpath -buildvcs=true -ldflags='-s -w' -o bin/bluesoc.exe .
+          python -I -B ops/windows/package.py --binary bin/bluesoc.exe --out release/windows --offline
+      - name: Install, restart, restore and remove on Windows PowerShell 5.1
+        if: matrix.target == 'windows-amd64'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($PSVersionTable.PSVersion.Major -ne 5 -or $env:PROCESSOR_ARCHITECTURE -ne 'AMD64') { throw 'Expected native Windows x64 and Windows PowerShell.' }
+          $Kit = (Resolve-Path -LiteralPath '.\release\windows').Path
+          $Pin = (Get-FileHash -LiteralPath "$Kit\SHA256SUMS" -Algorithm SHA256).Hash
+          & .\tests\windows\lite.ps1 -PackageDir $Kit -ManifestSha256 $Pin -ExpectedRevision $env:GITHUB_SHA -LocalKit
+      - name: Install, restart, restore and remove on PowerShell 7
+        if: matrix.target == 'windows-amd64'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($PSVersionTable.PSVersion.Major -ne 7 -or $env:PROCESSOR_ARCHITECTURE -ne 'AMD64') { throw 'Expected native Windows x64 and PowerShell 7.' }
+          $Kit = (Resolve-Path -LiteralPath '.\release\windows').Path
+          $Pin = (Get-FileHash -LiteralPath "$Kit\SHA256SUMS" -Algorithm SHA256).Hash
+          & .\tests\windows\lite.ps1 -PackageDir $Kit -ManifestSha256 $Pin -ExpectedRevision $env:GITHUB_SHA -LocalKit
+      # No Windows ARM64 Lite kit is advertised. Check its native source build separately.
+      - name: Exercise Windows ARM64 source build and local restart
+        if: matrix.target == 'windows-arm64'
+        shell: bash
+        env:
+          GOPROXY: 'off'
+        run: |
+          set -euo pipefail
+          go build -mod=readonly -trimpath -buildvcs=true -ldflags='-s -w' -o bin/bluesoc.exe .
+          node tests/agentlab/desktop.mjs bin/bluesoc.exe
+      - name: Check the Windows ARM64 source build and its first investigation
+        if: matrix.target == 'windows-arm64'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Get-ExecutableMachine([string] $Path) {
+              $inputFile = [IO.BinaryReader]::new([IO.File]::OpenRead($Path))
+              try {
+                  $inputFile.BaseStream.Position = 60
+                  $inputFile.BaseStream.Position = $inputFile.ReadUInt32()
+                  if ($inputFile.ReadUInt32() -ne 0x4550) { throw 'Expected PE signature.' }
+                  return $inputFile.ReadUInt16()
+              } finally { $inputFile.Dispose() }
+          }
+          $app = (Resolve-Path 'bin/bluesoc.exe').Path
+          if ((Get-ExecutableMachine $app) -ne 0xaa64) { throw 'Expected ARM64 Lite.' }
+          $browsers = @(
+              "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+              "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe"
+              "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
+          )
+          $installed = @($browsers | Where-Object { Test-Path -LiteralPath $_ })
+          if (!$installed.Count) { throw 'Expected a browser on the runner.' }
+          $native = @($installed | Where-Object { (Get-ExecutableMachine $_) -eq 0xaa64 })
+          $env:BROWSER_PATH = if ($native.Count) { $native[0] } else { $installed[0] }
+          Write-Host ('Native ARM64 Lite. Browser PE machine 0x{0:x}.' -f (Get-ExecutableMachine $env:BROWSER_PATH))
+          node tests/browser/static-demo.mjs chromium
+          if ($LASTEXITCODE -ne 0) { throw 'Static demo failed.' }
+          node tests/browser/first-run.mjs $app chromium
+          if ($LASTEXITCODE -ne 0) { throw 'Lite browser journey failed.' }
+      - name: Confirm that the source checkout stayed clean
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain --untracked-files=all)"

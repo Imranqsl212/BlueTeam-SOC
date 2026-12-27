@@ -317,3 +317,69 @@ func TestFleetPartialWithdrawalKeepsOtherMatches(t *testing.T) {
 		t.Fatal("incomplete partial withdrawal history")
 	}
 }
+
+func TestFleetTiedBackfillReplacesMatchAtSameRisk(t *testing.T) {
+	// All rows belong to one poll. Numeric order puts 100 after 99. A
+	// subscriber can have seen 101 first, while the missing 100 is the
+	// actual novel start. Neither the number of alerts nor the total risk
+	// changes, so those counters alone would hide a stale investigation.
+	dir := t.TempDir()
+	s, d := healthStore(t, dir)
+	poll := obj{"observed_unix_ms": int64(1770206700000)}
+	var rows []json.RawMessage
+	for n := 88; n <= 99; n++ {
+		rows = append(rows, syntheticLaunch(d, n, "lab-spruce", poll))
+	}
+	acceptSamples(t, s, d, append(rows, syntheticLaunch(d, 101, "lab-fern", poll))...)
+	before := checkHealthReplay(t, s, d)
+	if len(before) != 1 || len(before[0].Alerts) != 1 || before[0].Alerts[0].EventID != d.ID+":101" {
+		t.Fatal("expected the first delivery to flag 101")
+	}
+	prev := before[0]
+	prev.Owner, prev.Disposition, prev.Notes = "lab", "investigating", []string{"Confirm the first observation"}
+	rec := inferenceRequest(t.Context(), s.Handler("127.0.0.1", nil), d.Workspace, "PATCH", "cases/"+prev.ID, "",
+		obj{"version": prev.Version, "owner": prev.Owner, "disposition": prev.Disposition, "note": prev.Notes[0]})
+	if rec.Code != 200 {
+		t.Fatal("case update", rec.Code)
+	}
+	prev.Version++
+	cursor, err := s.LiveCursor(t.Context(), d.Workspace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	position, err := parseLiveCursor(cursor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	late := syntheticLaunch(d, 100, "lab-fern", poll)
+	acceptSamples(t, s, d, late)
+	if err := s.DB.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, _ = healthStore(t, dir)
+	if got, err := s.receiveFleet(t.Context(), d, []json.RawMessage{late}); err != nil || got != (fleet.Receipt{Duplicates: 1}) {
+		t.Fatal("duplicate receipt", got, err)
+	}
+	current := checkHealthReplay(t, s, d)
+	if len(current) != 1 || current[0].ID != prev.ID || current[0].Superseded || current[0].Version != prev.Version+1 ||
+		current[0].Owner != prev.Owner || current[0].Disposition != prev.Disposition || encode(current[0].Notes) != encode(prev.Notes) ||
+		len(current[0].Alerts) != 1 || current[0].Alerts[0].EventID != d.ID+":100" {
+		t.Fatal("replacement lost the decision, changed version twice or kept the wrong alert")
+	}
+	items, err := s.readLiveBatch(t.Context(), d.Workspace, position.rowID, 2)
+	if err != nil || len(items) != 1 || encode(items[0].Alerts) != encode(current[0].Alerts) ||
+		len(items[0].SupersededIDs) != 1 || items[0].SupersededIDs[0] != prev.Alerts[0].ID {
+		t.Fatal("resuming must return the replacement and withdrawal together", err)
+	}
+	if page := checkFleetProjection(t, s, d)[d.ID]; page.Events != 14 || page.Alerts != 1 || page.Risk != 10 {
+		t.Fatal("replacement changed the aggregate contribution")
+	}
+	prev.Superseded = true
+	var handoff struct {
+		Past []model.Case `json:"superseded_evidence"`
+	}
+	rec = inferenceRequest(t.Context(), s.Handler("127.0.0.1", nil), d.Workspace, "GET", "cases/"+prev.ID+"/handoff", "", nil)
+	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &handoff) != nil || len(handoff.Past) != 1 || encode(handoff.Past[0]) != encode(prev) {
+		t.Fatal("replacement did not preserve the previous evidence and decision exactly once")
+	}
+}

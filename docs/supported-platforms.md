@@ -1,6 +1,6 @@
 # Supported platforms
 
-The labels below apply to one component at a time. [RC2 checks by OS](PLATFORMS.md) distinguish native runs, containers, translation and builds. See also the [machine-readable results](support-matrix.json), [dated evidence](STATUS.md) and [open release gates](release-gates.json).
+The labels below apply to one component at a time. [Checks by OS](PLATFORMS.md) distinguish native runs, containers, translation and builds. The table retains the public RC2 baseline. Private RC3 service checks are listed separately for each observed target. They do not raise a published support level. See also the [machine-readable results](support-matrix.json), [dated evidence](STATUS.md) and [open release gates](release-gates.json).
 
 - **VERIFIED_LOCAL** means the stated scope ran in the local lab on synthetic data.
 - **PARTIAL** covers narrower operations, including hosted runners and Linux guests. Consult each record for its limits.

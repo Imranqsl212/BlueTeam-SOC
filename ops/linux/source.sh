@@ -28,6 +28,12 @@ paths = subprocess.check_output(["sh", "ops/linux/snapshot.sh", ".", "--paths"])
 roots = [Path(os.fsdecode(p)) for p in paths.split(b"\0") if p]
 extras = set("""
 ops/install/lite.ps1 tests/windows/lite.ps1
+ops/protection/blue-lab
+ops/protection/gateway/linux/blue-gateway-lab
+ops/service-inbox/blue-inbox.service
+ops/service-input/agent.service
+ops/service-input/bluesoc-service
+ops/service-vps/blue-soc-vps.service
 docs/benchmark.txt
 docs/demo/index.html docs/screenshots/walkthrough.gif
 docs/screenshots/case.mp4 docs/screenshots/case.en.srt docs/screenshots/case.ru.srt
@@ -49,6 +55,15 @@ ops/requirements.txt testdata/held-out/events.jsonl testdata/third-export/events
 testdata/third-export/rule-a.yml testdata/third-export/rule-b.yml
 tests/oracle/held-out.json tests/oracle/third-export.json web/src/intel/illustrative.json
 """.split())
+service_fixtures = {
+    "internal/serviceinput/testdata/cloudflare.jsonl": "6d6df9adb9ca4b5456ac1f4a9b9e88cd734e251e71457fc89e265288bb961c90",
+    "internal/serviceinput/testdata/app.jsonl": "49ceb01a6cec9b38f259b64f50eea48b395894dc0647415cae38c2d4a8d8616f",
+    "internal/serviceinput/testdata/cloudtrail.jsonl": "211e138f29ffa08af3d907c41e57bc453fd803a85d0f46174316a0b93b00adc6",
+    "internal/serviceinput/testdata/docker.jsonl": "369bb306f5a1e1d3798c4b0e8891090f0687a090b6353c49eef864ffbb9e94c5",
+    "internal/serviceinput/testdata/linux.jsonl": "7bbee6727e850d6f0105e0a3b620c9e865630aedc7a3f3bcb5fe212a0d6d7664",
+    "internal/serviceinput/testdata/nginx.jsonl": "5df7da780d0ab107fd545635f7d63b7fe2127705b129291879281b5e9543eb3d",
+}
+extras.update(service_fixtures)
 for name in """
 academy comparison data investigation reopened review search team-notes team-review
 enrollment decision-evidence report missed raw saved trace passed
@@ -143,6 +158,10 @@ def sha256_file(path):
         for chunk in iter(lambda: source.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+for name, expected in service_fixtures.items():
+    if hashlib.sha256(index_blob(Path(name))).hexdigest() != expected:
+        raise SystemExit(f"Review the changed synthetic service fixture before packaging: {name}")
 
 auth = Path("internal/readers/testdata/auth.log")
 if hashlib.sha256(index_blob(auth)).hexdigest() != "cbff88a676d6a305259a742bd5aede1edcc56f96c3a7dc59f3c6e1521a9d79e3":

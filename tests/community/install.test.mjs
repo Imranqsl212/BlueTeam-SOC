@@ -15,6 +15,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { offlineInstaller, writeKit } from '../../ops/install/offline.mjs'
 
 const read = (path) => readFileSync(new URL('../../' + path, import.meta.url), 'utf8')
 const source = read('ops/install/lite.sh')
@@ -151,3 +152,69 @@ test('Unsupported architectures, invalid arguments and existing links stop befor
   assert.match(b.run(source).stderr, /Left unchanged/)
   for (const { home } of [a, b]) assert.equal(existsSync(join(home, 'request')), false)
 })
+// Exercise each shell dispatch path with synthetic program bytes. Real
+// executable, data and upgrade checks live in lite-native.mjs.
+for (const [os, cpu, target] of platforms)
+  test('Private kit checks local bytes without a download for ' + target, (t) => {
+    const { home, dest, run } = sandbox(t, os, cpu)
+    const rev = 'a'.repeat(40)
+    const name = 'blue-soc-lite-' + target + '.tar.gz'
+    const archive = join(home, name)
+    mkdirSync(join(home, 'bin'))
+    writeFileSync(join(home, 'NOTICE'), 'Synthetic fixture')
+    writeFileSync(join(home, 'SOURCE_REVISION'), rev + '\n')
+    writeFileSync(join(home, 'bin/bluesoc'), '#!/bin/sh\nprintf "%s\\n" "$@"\n', { mode: 0o700 })
+    assert.equal(
+      spawnSync('tar', ['-czf', name, 'bin/bluesoc', 'NOTICE', 'SOURCE_REVISION'], {
+        cwd: home,
+        env: { ...process.env, COPYFILE_DISABLE: '1' },
+      }).status,
+      0,
+    )
+    const expected = digest(readFileSync(archive))
+    assert.throws(() => writeKit(home, target, rev, '0'.repeat(64)), /archive changed/u)
+    assert.throws(() => offlineInstaller(target, rev, '1'))
+    assert.throws(() => offlineInstaller(target, rev + '!', expected))
+    assert.throws(() => offlineInstaller('mac', rev, expected))
+    const other = target === 'linux-arm64' ? 'linux-amd64' : 'linux-arm64'
+    assert.match(run(offlineInstaller(other, rev, expected)).stderr, /private kit requires/u)
+    const link = join(home, 'linked.tar.gz')
+    symlinkSync(archive, link)
+    assert.match(
+      run(offlineInstaller(target, rev, expected), ['--archive', link]).stderr,
+      /local Lite archive/u,
+    )
+    const first = writeKit(home, target, rev, expected)
+    const second = writeKit(home, target, rev, expected)
+    assert.notEqual(second.kit, first.kit)
+    const invoke = (kit, args = []) =>
+      spawnSync('sh', [join(kit, 'install.sh'), ...args], {
+        cwd: home,
+        encoding: 'utf8',
+        timeout: 8000,
+        env: { HOME: home, PATH: join(home, 'tools') + ':/usr/bin:/bin', COPYFILE_DISABLE: '1' },
+      })
+    const sums = readFileSync(join(first.kit, 'SHA256SUMS'), 'utf8').trimEnd().split('\n')
+    assert.equal(sums.length, 4)
+    for (const line of sums) {
+      const [pin, file] = line.split('  ')
+      assert.equal(pin, digest(readFileSync(join(first.kit, file))))
+    }
+    assert.equal(first.installer_sha256, digest(readFileSync(join(first.kit, 'install.sh'))))
+    assert.equal(first.archive_sha256, expected)
+    assert.match(invoke(writeKit(home, target, 'b'.repeat(40), expected).kit).stderr, /source revision/u)
+    writeFileSync(join(second.kit, name), 'changed')
+    assert.match(invoke(second.kit).stderr, /SHA-256 mismatch/u)
+    assert(!existsSync(dest))
+    const success = invoke(first.kit, ['--start'])
+    assert.equal(success.status, 0, success.stderr)
+    assert(success.stdout.endsWith('start\n-home\n' + dest + '/data\n-port\n0\n'))
+    writeFileSync(join(dest, 'data'), 'keep')
+    assert.match(invoke(first.kit).stderr, /Left unchanged/u)
+    assert.equal(readFileSync(join(dest, 'data'), 'utf8'), 'keep')
+    assert(!existsSync(join(home, 'request')))
+    assert.deepEqual(
+      readdirSync(home).filter((file) => file.startsWith('.blue-soc-download.')),
+      [],
+    )
+  })

@@ -215,6 +215,16 @@ func TestCreationRequiresWildcardAdmin(t *testing.T) {
 	activate := obj{"rule": seed.B, "snapshot": rev.Snapshot, "activate": true}
 	call("d", w, "POST revisions", activate, rev.Digest, 403, nil)
 	checkCount(3)
+	// A global administrator must review the same bytes personally. Neither
+	// creation rights nor the digest allow replaying another actor's preview.
+	call("e", w, "POST revisions", activate, rev.Digest, 409, nil)
+	checkCount(3)
+	scoped := rev
+	call("e", w, "POST revisions", obj{"rule": seed.B}, "", 200, &rev)
+	if rev.Snapshot == scoped.Snapshot || rev.Digest != scoped.Digest {
+		t.Fatal("expected an actor-specific preview of the same revision")
+	}
+	activate["snapshot"] = rev.Snapshot
 	call("e", w, "POST revisions", activate, rev.Digest, 200, &dest)
 	if dest.Workspace == w || !strings.HasPrefix(dest.Workspace, "local-") {
 		t.Fatal("expected new revision workspace")

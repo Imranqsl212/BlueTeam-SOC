@@ -91,6 +91,11 @@ func TestProfilesModelFlags(t *testing.T) {
 		lite := parseProfile(t, args...)
 		team := parseProfile(t, append(args, "-profile", "team", "-pg-socket", socket)...)
 		for _, p := range []profiles{lite, team} {
+			selector := p
+			selector.serviceSelector = true
+			if (selector.validate("serve", policy) == nil) != (mask == 7) || selector.validate("search", policy) == nil {
+				t.Errorf("wrong service selector validation for %s, mask=%03b", p.profile, mask)
+			}
 			if ok := p.validate("serve", policy) == nil; ok != (mask == 0 || mask == 7) {
 				t.Errorf("%s accepted incomplete model flags or rejected complete set, mask=%03b", p.profile, mask)
 			}

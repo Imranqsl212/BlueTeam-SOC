@@ -1,6 +1,12 @@
 # Blue SOC
 
-[Русский](README.ru.md) · [Try the interactive demo](https://imranqsl212.github.io/BlueTeam-SOC/) · [Download Lite](https://github.com/Imranqsl212/BlueTeam-SOC/releases/tag/v0.2.0-rc.2) · [First issues](docs/contribute/README.md) · [Apache-2.0](LICENSE)
+[Русский](README.ru.md) · [Interactive demo](https://imranqsl212.github.io/BlueTeam-SOC/) · [Run from source](#run-the-demo) · [RC3 release notes](docs/RELEASE_NOTES.md) · [Apache-2.0](LICENSE)
+
+Blue SOC is a self-hosted workbench for investigating website and API incidents. Trace one request across proxy and application logs, save the evidence in a case and turn it into a regression test for your detection rules.
+
+**RC3 source preview** includes Services, a local Inbox and offline rule checks for CI. The browser demo covers one synthetic investigation. Prebuilt installers still target [Lite RC2](https://github.com/Imranqsl212/BlueTeam-SOC/releases/tag/v0.2.0-rc.2).
+
+## Investigate three exports
 
 **Turn an alert into a regression test.** Three exports triggered the same rule. Only one came from a spreadsheet viewer. Find the parent process that sets it apart and save a test that catches the next broken edit.
 
@@ -11,6 +17,55 @@
 Explore eight synthetic events, compare the rules and try a broken edit. The browser demo keeps changes in memory until you reset or reload. No account or installation required.
 
 In the browser demo, choose **Compare rules → Save regression → Run test**. Select **Try broken edit → Test draft** to see the missed `e06`. Choose **Restore saved rule → Run test** to get back to a pass.
+
+## Run the demo
+
+**From source** · [Gallery](docs/gallery.md)
+
+Use a private folder on macOS or Linux. You need Git, Make, Go 1.24+ with CGO enabled, a C compiler, Node.js 22.18+, npm and a browser. [Tested platforms](docs/PLATFORMS.md) · [Cached setup](docs/quickstart/README.md)
+
+```sh
+git clone https://github.com/Imranqsl212/BlueTeam-SOC.git
+cd BlueTeam-SOC
+make bootstrap
+make doctor
+make demo PORT=0
+```
+
+If you unpacked a source archive, start at `make bootstrap`. That step downloads dependencies. The demo then runs offline without a cloud account, API key or model. It starts no collector.
+
+Open the exact `127.0.0.1` URL printed after **Blue SOC Lite**. Choose **Try the sample** if prompted. **Cases** opens one investigation with eight synthetic events.
+
+Leave the terminal open. When finished, run `make stop` in a second terminal in the same folder. Your work stays in `.data/lite.db`.
+
+## Catch a regression in the terminal
+
+After building, run `bin/bluesoc rules test --suite tests/rules` from the project root. Both synthetic cases should pass. Then run `bin/bluesoc rules test --suite tests/rules/third-export.yaml --variant broken`. The draft misses the required event `e06` and exits with code `1`. [Use the result in CI](docs/rules-ci.md).
+
+## Investigate a service incident in RC3
+
+[Daily service workflow](docs/daily-service.md) · [Check rule impact](docs/rule-impact.md) · [Test rules in CI](docs/rules-ci.md)
+
+**Services → Add Infrastructure** connects an approved source to a workspace.
+Follow one order from the gateway to the application, count it once and open
+both records. If API errors rise, compare the two observed minutes and check
+the deployment time before deciding what happened. The manual path works
+without a model.
+
+| I want to | Start here | First check |
+| --- | --- | --- |
+| Monitor one Linux site | [One website on a VPS](docs/one-site.md) | Check the first event and send a channel test before enabling the route. The one-site installer manages both the console and Inbox. |
+| Investigate an API | [Connect two readers](docs/service-input.md) · [Check request IDs](docs/service-input-pair.md) | Compare the proxy and application timings in the [console](docs/service-console.md). |
+| Verify a deployed file | [One approved Fleet file](docs/service-integrity.md) | Confirm the label for an existing Linux Custom device. Check the latest observation against the approved release. |
+| Share on-call duty | [Several services with Team](docs/team-services.md) | Open a case from the handoff as a viewer. Assign it as an analyst and regenerate the report. |
+| Rehearse a response | [Two-site lab](docs/protection-lab.md) | Confirm a ten-minute limit on one test route, check the order and second site, then roll it back. |
+
+Use the matching source or [install a private kit](docs/private-install.md). The
+public RC2 downloads and browser demo cover the earlier investigation
+workflow. **Only the separate lab controls Nginx.** The site and Team guides
+use observation and private delivery. Keep the console on loopback. Check
+[platform results](docs/PLATFORMS.md) and [limits](docs/KNOWN_LIMITATIONS.md)
+before trying a pilot.
 
 ## Install and run in one command
 
@@ -40,26 +95,6 @@ curl -fsSL https://raw.githubusercontent.com/Imranqsl212/BlueTeam-SOC/30551e583b
 ```
 
 Open the printed `127.0.0.1` URL. Stop with **Ctrl+C** and reopen with `~/.blue-soc/start`. Both installers refuse to overwrite existing data. The checksum list is signed. The preview has no publisher code signature or Apple notarization.
-
-## Run the demo
-
-**From source** · [Gallery](docs/gallery.md)
-
-Use a private folder on macOS or Linux. You need Git, Make, Go 1.24+ with CGO enabled, a C compiler, Node.js 22.18+, npm and a browser. [Tested platforms](docs/PLATFORMS.md) · [Cached setup](docs/quickstart/README.md)
-
-```sh
-git clone https://github.com/Imranqsl212/BlueTeam-SOC.git
-cd BlueTeam-SOC
-make bootstrap
-make doctor
-make demo PORT=0
-```
-
-If you unpacked a source archive, start at `make bootstrap`. That step downloads dependencies. The demo then runs offline without a cloud account, API key or model. It starts no collector.
-
-Open the exact `127.0.0.1` URL printed after **Blue SOC Lite**. Choose **Try the sample** if prompted. **Cases** opens one investigation with eight synthetic events.
-
-Leave the terminal open. When finished, run `make stop` in a second terminal in the same folder. Your work stays in `.data/lite.db`.
 
 ## Break a rule on purpose
 

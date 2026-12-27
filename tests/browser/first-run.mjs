@@ -172,7 +172,23 @@ async function check({ ru, width, height, zoom, receiver, indexed = false }) {
     const text = (en, local) => page.getByText(tr(en, local), { exact: true })
     const key = async (en, local) => {
       stage = en
+      const narrow = width <= 720 && ['Fleet', 'Tests', 'Data'].includes(en)
+      const menu = button('Main menu', 'Основное меню')
+      const nav = page.locator('#main-navigation')
+      if (narrow) {
+        await menu.waitFor()
+        assert.equal(await menu.getAttribute('aria-expanded'), 'false')
+        await menu.press('Enter')
+        await nav.locator('button:focus').waitFor()
+        assert.equal(await menu.getAttribute('aria-expanded'), 'true')
+        await page.keyboard.press('Escape')
+        await nav.waitFor({ state: 'hidden' })
+        assert.ok(await menu.evaluate((el) => el === document.activeElement))
+        await menu.press('Enter')
+        await nav.locator('button:focus').waitFor()
+      }
       await button(en, local).press('Enter')
+      if (narrow) await nav.waitFor({ state: 'hidden' })
     }
     const fit = async (name) => {
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)

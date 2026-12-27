@@ -29,6 +29,8 @@ make verify
 sha256sum --check release/*.sha256
 if [ -d internal/team ]; then
   go test -race -p 2 -count=1 -v . ./internal/team ./internal/localmodel ./internal/app ./tests/teamapi
+  # Team Services starts the local receiver directly from this clean snapshot.
+  make team-services-tools
   node --test tests/teamdemo/*.test.mjs
   sh ops/linux/team.sh
   if [ -d .work/v1-release ]; then

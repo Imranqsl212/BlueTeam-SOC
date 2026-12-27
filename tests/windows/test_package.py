@@ -80,6 +80,37 @@ class WindowsPackageTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 PACKAGE["scripts"](SOURCE, tag, value)
 
+    def test_private_kit_only_uses_the_local_zip(self):
+        checksum = sha256(fake_executable()).hexdigest()
+        files = PACKAGE["scripts"](SOURCE, None, checksum)
+        self.assertEqual(set(files), {"install-windows.ps1", "one-command.txt"})
+        for raw in files.values():
+            text = raw.decode("ascii")
+            self.assertIn(checksum, text)
+            self.assertNotRegex(text.lower(), r"https?:|\$url|webrequest|@release_tag@|@zip_sha256@")
+            self.assertNotRegex(text.lower(), r"invoke-expression|\biex\b|executionpolicy|unblock-file|-force\b")
+            self.assertLess(text.index("Test-Path -LiteralPath"), text.index("[IO.File]::Copy"))
+            self.assertLess(text.index("$File.Attributes"), text.index("[IO.File]::Copy"))
+            self.assertLess(text.index("Get-FileHash"), text.index("Expand-Archive"))
+            self.assertLess(text.index("Expand-Archive"), text.index("::Move("))
+            self.assertLess(text.index("::Move("), text.index("bluesoc.exe"))
+            for expected in ("local fixed drive", "ReparsePoint", "Is64BitProcess",
+                             "Archive SHA-256 mismatch", "start -home data -port 0"):
+                self.assertIn(expected, text)
+        command = files["one-command.txt"]
+        self.assertEqual(len(command.splitlines()), 1)
+        self.assertTrue(command.startswith(b"& { $Archive = '.\\blue-soc-lite-windows-amd64.zip'; "))
+        self.assertNotIn(b"$Start", command)
+        self.assertIn(b"if (!$Archive) { throw", files["install-windows.ps1"])
+        self.assertEqual(files, PACKAGE["scripts"](SOURCE.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"), None, checksum))
+        with self.assertRaises(ValueError):
+            PACKAGE["scripts"](SOURCE, None, "bad")
+        for field in (b"Get-FileHash", b"$Url =", b"Expand-Archive", b"Start-Process"):
+            with self.assertRaises(ValueError):
+                PACKAGE["scripts"](SOURCE.replace(field, b"omitted"), None, checksum)
+        with self.assertRaises(ValueError):
+            PACKAGE["scripts"](SOURCE + b"\nInvoke-WebRequest http://example.invalid", None, checksum)
+
     def test_reproducible_archive_and_independent_digests(self):
         payload = {"bluesoc.exe": fake_executable(), "RUN.md": b"help",
                    "SOURCE_REVISION": (REVISION + "\n").encode()}
@@ -131,6 +162,13 @@ class WindowsPackageTest(unittest.TestCase):
                 build(args)
                 with self.assertRaises(ValueError):
                     build(args)
+                offline = SimpleNamespace(binary=binary, out=root / "offline", tag=None)
+                build(offline)
+                self.assertEqual((args.out / PACKAGE["ZIP"]).read_bytes(),
+                                 (offline.out / PACKAGE["ZIP"]).read_bytes())
+                pinned = (offline.out / PACKAGE["INSTALLER"]).read_bytes()
+                self.assertIn(sha256((offline.out / PACKAGE["ZIP"]).read_bytes()).hexdigest().encode(), pinned)
+                self.assertNotIn(b"https:", pinned)
             self.assertEqual({x.name for x in args.out.iterdir()},
                              {"blue-soc-lite-windows-amd64.zip", "one-command.txt",
                               "install-windows.ps1", "SHA256SUMS"})

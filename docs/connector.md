@@ -4,7 +4,7 @@ The exact event identity, checkpoint, idempotency and live-delivery types are fr
 
 The Lite file connector is a single CLI invocation that reads a bounded page from an authorized append-only file. Each call processes one page and exits. The source stays read-only. No daemon, API key, server connection or external queue is involved.
 
-Use one of the [six local profiles](../internal/readers/README.md) and an operator-chosen stable source alias. Start with a current Lite database created by the demo. Preview in read-only mode first. The same command with `-apply` writes local events.
+Use one of the [seven local profiles](../internal/readers/README.md) and an operator-chosen stable source alias. Start with a current Lite database created by the demo. Preview in read-only mode first. The same command with `-apply` writes local events.
 
 ```sh
 bin/bluesoc sync -file internal/readers/testdata/sysmon.jsonl -format sysmon -source classroom -batch 1
@@ -17,6 +17,22 @@ The example has two records. Run the second command again for the second page. R
 - A successful page commits its evidence, correlation, audit and SHA-256 prefix cursor together. A lost response can be retried. Replayed records in a later page are counted as duplicates. An invalid or conflicting row rolls back the entire page. Fix the uncommitted input at the source. Never rewrite a committed prefix. After log rotation, choose a new alias.
 - The file must be regular, at most 16 MiB, and use the exact export projection with one LF-terminated row per record. Each call is limited to 1 MiB of input and 1–500 complete lines, default 250. Workspaces have a separate 10,000-event and 16 MiB limit on converted rows. Check the original file and converted limits independently.
 - This is a bounded local connector. HTTP pagination, remote throttling and vendor authentication have no role here. A full export prefix is read again on each invocation. Only synthetic files have been used. See [the integration tests](../internal/app/sync_test.go) for disconnection, restart, duplicate, rollback, rotation, scope and capacity checks.
+
+## Check an unpacked Lite binary on practice files
+
+Use this [standalone test](../tests/serviceinput/verify-installed.py) from a trusted source checkout on macOS or Linux. It needs Python 3 with SQLite and a temporary folder that allows execution. Set `LITE` to the unpacked executable and `EXPECTED_SHA256` to the trusted lowercase SHA-256 of that **executable**. The checksum of the compressed archive identifies a different file. Verify the package and provenance independently before running an executable.
+
+```sh
+python3 -IB tests/serviceinput/verify-installed.py "$LITE" --sha256 "$EXPECTED_SHA256"
+```
+
+The test copies the executable and synthetic samples to private temporary storage. It checks the following behavior without a collector, an existing workspace or vendor credentials.
+
+- Seven file profiles share a source name and keep separate cursors for 12 records. A second pass resumes at the committed end of each file.
+- Two proxy and application requests pair only with explicit trust. Three export preparations require the reviewed digest before writing.
+- A new loopback service imports 24 observations from six sources. Source filters, management outcomes, gateway decisions and a container reference are checked through the API. After restart the same 24 observations count as duplicates. The HTTP records must agree with SQLite and saved evidence must stay identical.
+
+Success prints one JSON object with `status` set to `PASS`. The test stops its server and removes its temporary directory. It does not test live ingestion, software installation or compatibility with a particular vendor release.
 
 ## Switch the rule for future batches
 

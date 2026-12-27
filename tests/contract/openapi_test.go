@@ -73,28 +73,34 @@ func TestOpenAPICoversImplementedCoreRoutes(t *testing.T) {
 	}
 
 	expected := map[string]string{
-		"/health":                   "get",
-		"/api/v1/session":           "get",
-		"/api/v1/fleet":             "get",
-		"/api/v1/fleet/grants":      "post",
-		"/api/v1/fleet/update":      "post",
-		"/api/v1/fleet/revoke":      "post",
-		"/api/v1/fleet/version":     "post",
-		"/api/v1/state":             "get",
-		"/api/v1/events":            "get",
-		"/api/v1/events/detail":     "get",
-		"/api/v1/ingestion/health":  "get",
-		"/api/v1/live":              "get",
-		"/api/v1/imports":           "post",
-		"/api/v1/cases/{id}/replay": "get",
-		"/api/v1/preview":           "post",
-		"/api/v1/tests":             "post",
-		"/api/v1/tests/{id}/run":    "post",
-		"/api/v1/bundles/preview":   "post",
-		"/api/v1/bundles/inspect":   "post",
-		"/api/v1/bundles/open":      "post",
-		"/api/v1/questions":         "post",
-		"/api/v1/questions/model":   "post",
+		"/health":                               "get",
+		"/api/v1/session":                       "get",
+		"/api/v1/fleet":                         "get",
+		"/api/v1/fleet/grants":                  "post",
+		"/api/v1/fleet/update":                  "post",
+		"/api/v1/fleet/revoke":                  "post",
+		"/api/v1/fleet/version":                 "post",
+		"/api/v1/state":                         "get",
+		"/api/v1/events":                        "get",
+		"/api/v1/events/detail":                 "get",
+		"/api/v1/ingestion/health":              "get",
+		"/api/v1/live":                          "get",
+		"/api/v1/imports":                       "post",
+		"/api/v1/cases/{id}/replay":             "get",
+		"/api/v1/rule-impact":                   "get post",
+		"/api/v1/rule-impact/monitors":          "get",
+		"/api/v1/rule-impact/{impact}":          "get",
+		"/api/v1/rule-impact/{impact}/activate": "post",
+		"/api/v1/rule-impact/{impact}/submit":   "post",
+		"/api/v1/rule-impact/{impact}/reject":   "post",
+		"/api/v1/preview":                       "post",
+		"/api/v1/tests":                         "post",
+		"/api/v1/tests/{id}/run":                "post",
+		"/api/v1/bundles/preview":               "post",
+		"/api/v1/bundles/inspect":               "post",
+		"/api/v1/bundles/open":                  "post",
+		"/api/v1/questions":                     "post",
+		"/api/v1/questions/model":               "post",
 	}
 	if len(document.Paths) != len(expected) {
 		got := make([]string, 0, len(document.Paths))
@@ -110,8 +116,14 @@ func TestOpenAPICoversImplementedCoreRoutes(t *testing.T) {
 			t.Errorf("missing %s", path)
 			continue
 		}
-		if len(item) != 1 || item[method] == nil {
+		methods := strings.Fields(method)
+		if len(item) != len(methods) {
 			t.Errorf("%s methods = %v, want only %s", path, item, method)
+		}
+		for _, want := range methods {
+			if item[want] == nil {
+				t.Errorf("%s is missing %s", path, want)
+			}
 		}
 	}
 }
@@ -217,30 +229,36 @@ func TestOpenAPIRoutesRemainBoundToHandlers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	source := string(raw) + "\n" + string(fleetSource)
+	source := string(raw) + "\n" + string(fleetSource) + "\n" + string(boundedContractFile(t, "internal/app/impact.go"))
 	markers := map[string]string{
-		"/api/v1/session":           `path == "session"`,
-		"/api/v1/fleet":             `path == "fleet"`,
-		"/api/v1/fleet/grants":      `case "fleet/grants"`,
-		"/api/v1/fleet/update":      `case "fleet/update"`,
-		"/api/v1/fleet/revoke":      `case "fleet/revoke"`,
-		"/api/v1/fleet/version":     `case "fleet/version"`,
-		"/health":                   `r.URL.Path == "/health"`,
-		"/api/v1/state":             `case "GET state"`,
-		"/api/v1/events":            `case "GET events"`,
-		"/api/v1/events/detail":     `case "GET events/detail"`,
-		"/api/v1/ingestion/health":  `path == "ingestion/health"`,
-		"/api/v1/live":              `r.URL.Path == "/api/v1/live"`,
-		"/api/v1/imports":           `case "POST imports"`,
-		"/api/v1/cases/{id}/replay": `parts[2] == "replay"`,
-		"/api/v1/preview":           `case "POST preview"`,
-		"/api/v1/tests":             `case "POST tests"`,
-		"/api/v1/tests/{id}/run":    `parts[0] == "tests"`,
-		"/api/v1/bundles/preview":   `"POST bundles/preview"`,
-		"/api/v1/bundles/inspect":   `"POST bundles/inspect"`,
-		"/api/v1/bundles/open":      `"POST bundles/open"`,
-		"/api/v1/questions":         `case "POST questions"`,
-		"/api/v1/questions/model":   `path == "questions/model"`,
+		"/api/v1/session":                       `path == "session"`,
+		"/api/v1/fleet":                         `path == "fleet"`,
+		"/api/v1/fleet/grants":                  `case "fleet/grants"`,
+		"/api/v1/fleet/update":                  `case "fleet/update"`,
+		"/api/v1/fleet/revoke":                  `case "fleet/revoke"`,
+		"/api/v1/fleet/version":                 `case "fleet/version"`,
+		"/health":                               `r.URL.Path == "/health"`,
+		"/api/v1/state":                         `case "GET state"`,
+		"/api/v1/events":                        `case "GET events"`,
+		"/api/v1/events/detail":                 `case "GET events/detail"`,
+		"/api/v1/ingestion/health":              `path == "ingestion/health"`,
+		"/api/v1/live":                          `r.URL.Path == "/api/v1/live"`,
+		"/api/v1/imports":                       `case "POST imports"`,
+		"/api/v1/cases/{id}/replay":             `parts[2] == "replay"`,
+		"/api/v1/rule-impact":                   `path == "rule-impact"`,
+		"/api/v1/rule-impact/monitors":          `path == "rule-impact/monitors"`,
+		"/api/v1/rule-impact/{impact}":          `impactByID(tx, w, parts[1])`,
+		"/api/v1/rule-impact/{impact}/activate": `parts[2] == "activate"`,
+		"/api/v1/rule-impact/{impact}/submit":   `parts[2] == "submit"`,
+		"/api/v1/rule-impact/{impact}/reject":   `parts[2] == "reject"`,
+		"/api/v1/preview":                       `case "POST preview"`,
+		"/api/v1/tests":                         `case "POST tests"`,
+		"/api/v1/tests/{id}/run":                `parts[0] == "tests"`,
+		"/api/v1/bundles/preview":               `"POST bundles/preview"`,
+		"/api/v1/bundles/inspect":               `"POST bundles/inspect"`,
+		"/api/v1/bundles/open":                  `"POST bundles/open"`,
+		"/api/v1/questions":                     `case "POST questions"`,
+		"/api/v1/questions/model":               `path == "questions/model"`,
 	}
 	for path := range document.Paths {
 		marker := markers[path]

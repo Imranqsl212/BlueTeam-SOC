@@ -1,0 +1,53 @@
+schema: blue-soc-rules/1
+name: checkout
+disclosure: reviewed
+coverage: complete
+workspace: svc-practice
+source: service-journal
+host: shop
+product: bluesoc-service
+from: '2026-04-09T18:59:00Z'
+to: '2026-04-09T19:02:00Z'
+rows: 4
+events_sha256: '53f063b96812bbe5c6a9eca2f034f31a8b93abd4c4e2cbcd9f11ca8e3fabbf7d'
+positive: [cart-57]
+negative: [catalog-31, pack-86, receipt-02]
+events: |
+  {"id":"catalog-31","ts":"2026-04-09T18:59:30Z","kind":"http_request","service":"shop","environment":"test","reader":"nginx/1","route":"/catalog","method":"GET","status":500}
+  {"id":"cart-57","ts":"2026-04-09T19:00:40Z","kind":"http_request","service":"shop","environment":"test","reader":"nginx/1","route":"/checkout","method":"POST","status":503}
+  {"id":"pack-86","ts":"2026-04-09T19:00:39.985Z","kind":"http_request","service":"shop","environment":"test","reader":"app/1","route":"/checkout","method":"POST","status":503}
+  {"id":"receipt-02","ts":"2026-04-09T19:01:29Z","kind":"http_request","service":"shop","environment":"test","reader":"nginx/1","route":"/checkout","method":"POST","status":201}
+base: |
+  title: Checkout server errors
+  id: local-cart-check
+  logsource:
+      product: bluesoc-service
+      category: http_request
+  detection:
+      errors:
+          http_status_class: '5xx'
+      condition: errors
+candidate: |
+  title: Checkout server errors
+  id: local-cart-check
+  logsource:
+      product: bluesoc-service
+      category: http_request
+  detection:
+      errors:
+          http_status_class: '5xx'
+          reader: nginx/1
+          method: POST
+      condition: errors
+broken: |
+  title: Checkout server errors
+  id: local-cart-check
+  logsource:
+      product: bluesoc-service
+      category: http_request
+  detection:
+      errors:
+          http_status_class: '5xx'
+          reader: nginx/1
+          method: PUT
+      condition: errors

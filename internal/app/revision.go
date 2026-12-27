@@ -71,8 +71,15 @@ func revisions(tx *sql.Tx, w string, r *http.Request) (any, error) {
 	before, after := evaluate(base, ev), evaluate(candidate, ev)
 	// A changed grouping interval needs a new preview even if the rule did
 	// not change. The stored history retains the actual event digest.
-	snapshot := hash(encode([]any{after.Snapshot, minutes}))
+	gate, blocked, err := revisionGuard(r.Context(), tx, w, base, candidate, p.Rule)
+	if err != nil {
+		return nil, err
+	}
+	snapshot := hash(encode([]any{after.Snapshot, minutes, gate}))
 	summary := obj{"snapshot": snapshot, "active": before.Matches, "candidate": after.Matches, "digest": candidate.Digest}
+	if blocked {
+		summary["blocked"] = true
+	}
 	var change fileRule
 	var token string
 	if strings.HasPrefix(w, "stream-") && base.ID == candidate.ID && minutes == prior && base.Digest != candidate.Digest {
@@ -98,6 +105,9 @@ func revisions(tx *sql.Tx, w string, r *http.Request) (any, error) {
 	if r.Header.Get("If-Match") != candidate.Digest {
 		return nil, errors.New("preview this exact revision before activating")
 	}
+	if blocked {
+		return nil, impactBlocked
+	}
 	if p.Stream {
 		if err = switchFileRule(tx, w, p.Rule, change); err != nil {
 			return nil, err
@@ -105,33 +115,42 @@ func revisions(tx *sql.Tx, w string, r *http.Request) (any, error) {
 		summary["workspace"] = w
 		return summary, writeAudit(tx, r, w, "switch file rule")
 	}
+	dest, err := copyRevision(tx, w, a, b, p.Rule, minutes, base, candidate, after.Snapshot)
+	if err != nil {
+		return nil, err
+	}
+	summary["workspace"] = dest
+	return summary, nil
+}
+
+func copyRevision(tx *sql.Tx, w, a, b, rule string, minutes int, base, candidate *detect.Rule, snapshot string) (string, error) {
+	var err error
 	dest := "local-" + uid()[:12]
 	comparison := a
 	if base.Digest == candidate.Digest {
 		comparison = b
 	} else if base.ID != candidate.ID {
-		comparison = p.Rule
+		comparison = rule
 	}
-	if _, err = tx.Exec("INSERT INTO spaces SELECT ?,source,?,?,summary FROM spaces WHERE w=?", dest, p.Rule, comparison, w); err != nil {
-		return nil, err
+	if _, err = tx.Exec("INSERT INTO spaces SELECT ?,source,?,?,summary FROM spaces WHERE w=?", dest, rule, comparison, w); err != nil {
+		return "", err
 	}
 	if _, err = tx.Exec(`INSERT INTO events SELECT ?,id,ts,hash,json_set(data,'$.workspace',?) FROM events WHERE w=?`, dest, dest, w); err != nil {
-		return nil, err
+		return "", err
 	}
 	if _, err = tx.Exec("INSERT INTO originals SELECT ?,id,raw FROM originals WHERE w=?", dest, w); err != nil {
-		return nil, err
+		return "", err
 	}
 	if _, err = tx.Exec("INSERT INTO revisions SELECT ?,digest,stamp,rule FROM revisions WHERE w=?", dest, w); err != nil {
-		return nil, err
+		return "", err
 	}
-	if _, err = tx.Exec("INSERT INTO history VALUES(?,?,?,?)", dest, "", now(), encode(obj{"from": w, "prior": base.Digest, "active": candidate.Digest, "snapshot": after.Snapshot, "minutes": minutes})); err != nil {
-		return nil, err
+	if _, err = tx.Exec("INSERT INTO history VALUES(?,?,?,?)", dest, "", now(), encode(obj{"from": w, "prior": base.Digest, "active": candidate.Digest, "snapshot": snapshot, "minutes": minutes})); err != nil {
+		return "", err
 	}
-	if err = correlate(tx, dest, p.Rule); err != nil {
-		return nil, err
+	if err = correlate(tx, dest, rule); err != nil {
+		return "", err
 	}
-	summary["workspace"] = dest
-	return summary, nil
+	return dest, nil
 }
 func handoff(ctx context.Context, tx *sql.Tx, w, id string) (any, error) {
 	c, err := scopedCase(ctx, tx, w, id)

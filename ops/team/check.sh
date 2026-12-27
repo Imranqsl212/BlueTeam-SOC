@@ -2,7 +2,7 @@
 # A new cluster each run, separate from the Team demo and system PostgreSQL.
 set -eu
 test "$(id -u)" != 0 || { echo 'Run as an unprivileged user.' >&2; exit 1; }
-for tool in initdb pg_ctl pg_isready psql createdb dropdb pg_dump pg_restore; do
+for tool in initdb pg_ctl pg_controldata pg_isready psql createdb dropdb pg_dump pg_restore; do
   command -v "$tool" >/dev/null || { echo "Missing PostgreSQL command on PATH: $tool" >&2; exit 1; }
 done
 unset PGHOST PGHOSTADDR PGUSER PGPORT PGSERVICE PGSERVICEFILE PGOPTIONS PGPASSWORD PGDATABASE
@@ -32,4 +32,5 @@ if [ -n "${BLUESOC_TEST_OLLAMA:-}" ] && [ -n "${BLUESOC_TEST_MODEL:-}" ]; then
 else
   go test -race -p 2 -count=1 . ./internal/team ./internal/localmodel ./internal/app ./tests/teamapi
 fi
-BLUESOC_TEST_ADMIN_BROWSER=1 node --test tests/teamdemo/*.test.mjs
+make team-services-tools
+BLUESOC_TEST_ADMIN_BROWSER=1 node --test --test-concurrency=1 tests/teamdemo/*.test.mjs tests/teamdemo/services-owner.mjs tests/teamdemo/services-handoff.mjs tests/teamdemo/services-api.mjs tests/teamdemo/services-edge.mjs tests/browser/impact-team.mjs

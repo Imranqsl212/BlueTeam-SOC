@@ -1,5 +1,6 @@
 import { useRussian } from '../language'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { conditionLabel, issueLine, lineSelection, ruleDiagnostic } from './diagnostic'
 import {
   ArrowLeft,
   ArrowRight,
@@ -20,6 +21,8 @@ import {
 import { api, type Preview, type RulesProps, type Trace } from '../api'
 import { compare, expectations, unmatched, type Comparison } from './comparison'
 import './rules.css'
+import './impact.css'
+import { ImpactPanel } from './ImpactPanel'
 
 export function Rules(props: RulesProps) {
   // A new scope must never inherit a draft or an in-flight save from another case.
@@ -31,16 +34,40 @@ export function Rules(props: RulesProps) {
   )
 }
 
-function Editor({ current, state, selected, select, back, saved }: RulesProps) {
+function Editor({ current, state, selected, select, back, saved, revoke, done }: RulesProps) {
   const ru = useRussian()
   const [base, setBase] = useState(false)
-  const [draft, setDraft] = useState(state.rule_b)
+  const gateway = current.alerts[0]?.rule_id === 'api_errors' && state.gateway_rule
+  const initial = gateway
+    ? (state.tests.find((test) => test.case_id === current.id)?.rule ?? gateway)
+    : state.rule_b
+  const [draft, setDraft] = useState(initial)
   const [comparison, setComparison] = useState<Comparison>({ status: 'loading' })
   const [review, setReview] = useState(false)
   const request = useRef(0)
   const gutter = useRef<HTMLDivElement>(null)
-  const [caseRule, setCaseRule] = useState(state.file_initial_digest ? '' : state.rule_a)
+  const [caseRule, setCaseRule] = useState(state.file_initial_digest ? '' : gateway || state.rule_a)
   const source = base ? caseRule : draft
+  const textArea = useRef<HTMLTextAreaElement>(null)
+  const [requestedLine, jump] = useState<number>()
+  const failedLine = comparison.status === 'invalid' ? issueLine(comparison.error) : undefined
+  function selectLine(line: number) {
+    setBase(false)
+    jump(line)
+  }
+  useLayoutEffect(() => {
+    if (!requestedLine || base) return
+    const field = textArea.current
+    const selection = field && lineSelection(field.value, requestedLine)
+    jump(undefined)
+    if (!field || !selection) return
+    field.focus({ preventScroll: true })
+    field.setSelectionRange(...selection)
+    field.scrollLeft = 0
+    const height = parseFloat(getComputedStyle(field).lineHeight)
+    if (height) field.scrollTop = Math.max(0, (requestedLine - 1) * height - field.clientHeight / 2)
+    field.scrollIntoView({ block: 'center' })
+  }, [requestedLine, base])
   const result = comparison.status === 'ready' ? comparison.result : null
   const loading = comparison.status === 'loading'
 
@@ -55,7 +82,7 @@ function Editor({ current, state, selected, select, back, saved }: RulesProps) {
   }
 
   useEffect(() => {
-    void run(state.rule_b)
+    void run(initial)
     return () => {
       request.current++
     }
@@ -86,18 +113,17 @@ function Editor({ current, state, selected, select, back, saved }: RulesProps) {
         <section className="rules-editor" aria-label={ru ? 'Редактор правил' : 'Rule editor'}>
           <div className="rules-tabs">
             <button disabled={!caseRule} aria-pressed={base} onClick={() => setBase(true)}>
-              <LockKeyhole size={14} />{' '}
-              {state.file_initial_digest ? 'A · Case rule' : ru ? 'A · Активное' : 'A · Active'}
+              <LockKeyhole size={14} /> {ru ? 'A · Правило дела' : 'A · Case rule'}
             </button>
             <button aria-pressed={!base} onClick={() => setBase(false)}>
               <FileCode2 size={15} /> {ru ? 'B · Предложенное' : 'B · Candidate'}
             </button>
-            {!base && draft !== state.rule_b && (
+            {!base && draft !== initial && (
               <button
                 className="ghost"
                 onClick={() => {
-                  setDraft(state.rule_b)
-                  void run(state.rule_b)
+                  setDraft(initial)
+                  void run(initial)
                 }}
               >
                 <RotateCcw size={14} /> {ru ? 'Сбросить' : 'Reset'}
@@ -117,14 +143,15 @@ function Editor({ current, state, selected, select, back, saved }: RulesProps) {
             </div>
             <textarea
               key={base ? 'a' : 'b'}
+              ref={textArea}
               readOnly={base}
               spellCheck={false}
               wrap="off"
               aria-label={
                 base
                   ? ru
-                    ? 'Активное правило A'
-                    : 'Active rule A'
+                    ? 'Правило дела A'
+                    : 'Case rule A'
                   : ru
                     ? 'Предложенное правило B'
                     : 'Candidate rule B'
@@ -146,8 +173,8 @@ function Editor({ current, state, selected, select, back, saved }: RulesProps) {
             <span>
               {base
                 ? ru
-                  ? 'Активное правило доступно только для чтения'
-                  : 'Active rule is read-only'
+                  ? 'Открыто правило дела A. Проверяется черновик B.'
+                  : 'Viewing case rule A. Checks use draft B.'
                 : 'Sigma YAML · Ctrl / ⌘ + Enter'}
             </span>
             {base ? (
@@ -182,22 +209,42 @@ function Editor({ current, state, selected, select, back, saved }: RulesProps) {
           aria-label={ru ? 'Результаты проверки' : 'Preview results'}
           aria-busy={loading}
         >
+          <ImpactPanel
+            key={state.tests
+              .filter((test) => test.case_id === current.id)
+              .map((test) => test.id)
+              .join(',')}
+            state={state}
+            draft={draft}
+            viewingBase={base}
+            selectLine={selectLine}
+            caseID={current.id}
+            revoke={revoke}
+            done={done}
+          />
           {comparison.status === 'invalid' && (
             <div role="alert" className="rules-error">
               <h2>{ru ? 'Не удалось проверить правило' : 'Preview failed'}</h2>
-              <p>{comparison.error}</p>
-              {base && (
-                <button onClick={() => setBase(false)}>
-                  {ru ? 'Изменить правило' : 'Edit candidate'}
+              <p>{ruleDiagnostic(comparison.error, ru)}</p>
+              {failedLine && lineSelection(draft, failedLine) ? (
+                <button onClick={() => selectLine(failedLine)}>
+                  {ru ? 'К строке ' : 'Go to line '}
+                  {failedLine}
                 </button>
+              ) : (
+                base && (
+                  <button onClick={() => setBase(false)}>
+                    {ru ? 'Изменить правило' : 'Edit candidate'}
+                  </button>
+                )
               )}
             </div>
           )}
           {comparison.status === 'edited' && (
             <p role="status">
               {ru
-                ? 'Правило изменено. Запустите проверку для сравнения.'
-                : 'Candidate changed. Run the preview to compare the new matches.'}
+                ? 'Чтобы увидеть условия для каждого события, нажмите «Проверить».'
+                : 'Run preview to inspect each event’s conditions.'}
             </p>
           )}
           {loading && <p role="status">{ru ? 'Проверяем обе версии…' : 'Evaluating both revisions…'}</p>}
@@ -311,12 +358,12 @@ function Results({ result, unchanged, selected, select, alerts }: ResultProps) {
               <span>{ru ? 'Новые условия в B' : 'New conditions in B'}</span>
               {additions.map((item) => (
                 <code key={item.field + '|' + item.op}>
-                  <strong>{item.field}</strong> {item.op} {item.expected}
+                  <strong>{item.field}</strong> {conditionLabel(item.op, ru)} {item.expected}
                 </code>
               ))}
             </div>
           )}
-          <TracePanel label={ru ? 'A · Активное' : 'A · Active'} trace={base.traces[active]} />
+          <TracePanel label={ru ? 'A · Правило дела' : 'A · Case rule'} trace={base.traces[active]} />
           <TracePanel
             label={ru ? 'B · Предложенное' : 'B · Candidate'}
             trace={candidate.traces[active]}
@@ -381,7 +428,7 @@ function TracePanel({ label, trace }: { label: string; trace?: Trace }) {
             </span>
             <div>
               <code>
-                <b>{p.field}</b> {p.op} {p.expected}
+                <b>{p.field}</b> {conditionLabel(p.op, ru)} {p.expected}
               </code>
               <small>
                 {p.matched_index !== undefined && p.matched_index >= 0 && (
@@ -465,7 +512,13 @@ function Review({ result, caseId, rule, dismiss, saved }: ReviewProps) {
         saved(test)
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : ru ? 'Не удалось сохранить.' : 'Save failed.')
+      setError(
+        e instanceof Error
+          ? ruleDiagnostic(e.message, ru)
+          : ru
+            ? 'Не удалось сохранить.'
+            : 'Save failed.',
+      )
       setBusy(false)
     }
   }

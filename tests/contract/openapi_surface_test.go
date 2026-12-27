@@ -19,28 +19,34 @@ type surfaceRoute struct {
 }
 
 var documentedSurface = map[string]surfaceRoute{
-	"/health":                   {Method: "get", Marker: `r.URL.Path == "/health"`},
-	"/api/v1/session":           {Method: "get", Marker: `path == "session"`},
-	"/api/v1/fleet":             {Method: "get", Marker: `path == "fleet"`},
-	"/api/v1/fleet/grants":      {Method: "post", Marker: `case "fleet/grants":`},
-	"/api/v1/fleet/update":      {Method: "post", Marker: `case "fleet/update"`},
-	"/api/v1/fleet/revoke":      {Method: "post", Marker: `case "fleet/revoke"`},
-	"/api/v1/fleet/version":     {Method: "post", Marker: `case "fleet/version"`},
-	"/api/v1/state":             {Method: "get", Marker: `case "GET state"`},
-	"/api/v1/events":            {Method: "get", Marker: `case "GET events"`},
-	"/api/v1/events/detail":     {Method: "get", Marker: `case "GET events/detail"`},
-	"/api/v1/ingestion/health":  {Method: "get", Marker: `path == "ingestion/health"`},
-	"/api/v1/live":              {Method: "get", Marker: `r.URL.Path == "/api/v1/live"`},
-	"/api/v1/imports":           {Method: "post", Marker: `case "POST imports"`},
-	"/api/v1/cases/{id}/replay": {Method: "get", Marker: `parts[2] == "replay"`},
-	"/api/v1/preview":           {Method: "post", Marker: `case "POST preview"`},
-	"/api/v1/tests":             {Method: "post", Marker: `case "POST tests"`},
-	"/api/v1/tests/{id}/run":    {Method: "post", Marker: `parts[0] == "tests"`},
-	"/api/v1/bundles/preview":   {Method: "post", Marker: `"POST bundles/preview"`},
-	"/api/v1/bundles/inspect":   {Method: "post", Marker: `"POST bundles/inspect"`},
-	"/api/v1/bundles/open":      {Method: "post", Marker: `"POST bundles/open"`},
-	"/api/v1/questions":         {Method: "post", Marker: `case "POST questions"`},
-	"/api/v1/questions/model":   {Method: "post", Marker: `path == "questions/model"`},
+	"/health":                               {Method: "get", Marker: `r.URL.Path == "/health"`},
+	"/api/v1/session":                       {Method: "get", Marker: `path == "session"`},
+	"/api/v1/fleet":                         {Method: "get", Marker: `path == "fleet"`},
+	"/api/v1/fleet/grants":                  {Method: "post", Marker: `case "fleet/grants":`},
+	"/api/v1/fleet/update":                  {Method: "post", Marker: `case "fleet/update"`},
+	"/api/v1/fleet/revoke":                  {Method: "post", Marker: `case "fleet/revoke"`},
+	"/api/v1/fleet/version":                 {Method: "post", Marker: `case "fleet/version"`},
+	"/api/v1/state":                         {Method: "get", Marker: `case "GET state"`},
+	"/api/v1/events":                        {Method: "get", Marker: `case "GET events"`},
+	"/api/v1/events/detail":                 {Method: "get", Marker: `case "GET events/detail"`},
+	"/api/v1/ingestion/health":              {Method: "get", Marker: `path == "ingestion/health"`},
+	"/api/v1/live":                          {Method: "get", Marker: `r.URL.Path == "/api/v1/live"`},
+	"/api/v1/imports":                       {Method: "post", Marker: `case "POST imports"`},
+	"/api/v1/cases/{id}/replay":             {Method: "get", Marker: `parts[2] == "replay"`},
+	"/api/v1/rule-impact":                   {Method: "get post", Marker: `path == "rule-impact"`},
+	"/api/v1/rule-impact/monitors":          {Method: "get", Marker: `path == "rule-impact/monitors"`},
+	"/api/v1/rule-impact/{impact}":          {Method: "get", Marker: `impactByID(tx, w, parts[1])`},
+	"/api/v1/rule-impact/{impact}/activate": {Method: "post", Marker: `parts[2] == "activate"`},
+	"/api/v1/rule-impact/{impact}/submit":   {Method: "post", Marker: `parts[2] == "submit"`},
+	"/api/v1/rule-impact/{impact}/reject":   {Method: "post", Marker: `parts[2] == "reject"`},
+	"/api/v1/preview":                       {Method: "post", Marker: `case "POST preview"`},
+	"/api/v1/tests":                         {Method: "post", Marker: `case "POST tests"`},
+	"/api/v1/tests/{id}/run":                {Method: "post", Marker: `parts[0] == "tests"`},
+	"/api/v1/bundles/preview":               {Method: "post", Marker: `"POST bundles/preview"`},
+	"/api/v1/bundles/inspect":               {Method: "post", Marker: `"POST bundles/inspect"`},
+	"/api/v1/bundles/open":                  {Method: "post", Marker: `"POST bundles/open"`},
+	"/api/v1/questions":                     {Method: "post", Marker: `case "POST questions"`},
+	"/api/v1/questions/model":               {Method: "post", Marker: `path == "questions/model"`},
 }
 
 var teamAdminSurface = map[string][]string{
@@ -107,9 +113,13 @@ func extractSurfacePaths(raw []byte) (map[string]surfaceRoute, map[string]string
 		case "get", "post", "patch", "put", "delete":
 			entry := routes[current]
 			if entry.Method != "" {
-				return nil, nil, fmt.Errorf("path %s has multiple methods", current)
+				if current != "/api/v1/rule-impact" || entry.Method != "get" || method != "post" {
+					return nil, nil, fmt.Errorf("path %s has unexpected methods", current)
+				}
+				entry.Method += " " + method
+			} else {
+				entry.Method = method
 			}
-			entry.Method = method
 			routes[current] = entry
 		}
 	}
@@ -175,7 +185,7 @@ func validateSurfaceContract(openAPI, apiSource, liveSource, adminSource []byte)
 		}
 	}
 	live := blocks["/api/v1/live"]
-	for _, marker := range []string{"text/event-stream:", "name: Last-Event-ID", "name: after", "in: query"} {
+	for _, marker := range []string{"text/event-stream:", "name: Last-Event-ID", "name: after", "name: event", "name: service", "in: query"} {
 		if !strings.Contains(live, marker) {
 			return fmt.Errorf("live contract is missing %q", marker)
 		}
@@ -201,7 +211,7 @@ func validateSurfaceContract(openAPI, apiSource, liveSource, adminSource []byte)
 
 func TestOpenAPIPublicSurfaceMatchesHandlers(t *testing.T) {
 	openAPI := boundedContractFile(t, "docs/openapi.yaml")
-	apiSource := bytes.Join([][]byte{boundedContractFile(t, "internal/app/api.go"), boundedContractFile(t, "internal/app/fleet.go")}, []byte("\n"))
+	apiSource := bytes.Join([][]byte{boundedContractFile(t, "internal/app/api.go"), boundedContractFile(t, "internal/app/fleet.go"), boundedContractFile(t, "internal/app/impact.go")}, []byte("\n"))
 	liveSource := boundedContractFile(t, "internal/app/live_http.go")
 	adminSource := boundedContractFile(t, "internal/app/admin.go")
 	if err := validateSurfaceContract(openAPI, apiSource, liveSource, adminSource); err != nil {
@@ -224,7 +234,7 @@ func TestOpenAPIPublicSurfaceMatchesHandlers(t *testing.T) {
 
 func TestOpenAPISurfaceValidatorRejectsDrift(t *testing.T) {
 	openAPI := boundedContractFile(t, "docs/openapi.yaml")
-	apiSource := bytes.Join([][]byte{boundedContractFile(t, "internal/app/api.go"), boundedContractFile(t, "internal/app/fleet.go")}, []byte("\n"))
+	apiSource := bytes.Join([][]byte{boundedContractFile(t, "internal/app/api.go"), boundedContractFile(t, "internal/app/fleet.go"), boundedContractFile(t, "internal/app/impact.go")}, []byte("\n"))
 	liveSource := boundedContractFile(t, "internal/app/live_http.go")
 	adminSource := boundedContractFile(t, "internal/app/admin.go")
 
@@ -236,6 +246,8 @@ func TestOpenAPISurfaceValidatorRejectsDrift(t *testing.T) {
 			}
 		})
 	}
+	requireFailure("missing decision", openAPI, bytes.Replace(apiSource, []byte(`parts[2] == "activate"`), []byte(`parts[2] == "unknown"`), 1), liveSource, adminSource)
+	requireFailure("extra method", bytes.Replace(openAPI, []byte("  /api/v1/rule-impact:\n"), []byte("  /api/v1/rule-impact:\n    put:\n"), 1), apiSource, liveSource, adminSource)
 	requireFailure("missing route", bytes.Replace(openAPI, []byte("  /api/v1/events:\n"), nil, 1), apiSource, liveSource, adminSource)
 	requireFailure("missing workspace", bytes.Replace(openAPI, []byte("        - $ref: '#/components/parameters/Workspace'"), []byte("        - $ref: '#/components/parameters/Other'"), 1), apiSource, liveSource, adminSource)
 	requireFailure("wrong grant handler", openAPI, bytes.Replace(apiSource, []byte(`case "fleet/grants":`), []byte(`case "fleet/other":`), 1), liveSource, adminSource)

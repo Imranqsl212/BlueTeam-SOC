@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -152,6 +153,82 @@ func TestInvestigation(t *testing.T) {
 		t.Fatal(code)
 	}
 }
+
+// Exercise both workspace types in one Lite file. A new service must not
+// change an analyst's saved case or the bytes of its portable regression.
+func TestLiteCaseSurvivesServiceImport(t *testing.T) {
+	dir := t.TempDir()
+	api, original := db(t, filepath.Join(dir, "original.db"))
+	c := api.state().Cases[0]
+	var preview app.Preview
+	api.call("POST", "preview", map[string]string{"case_id": c.ID, "rule": b}, &preview, 200)
+	var saved app.Test
+	api.call("POST", "tests", app.Test{
+		CaseID: c.ID, Rule: b, Snapshot: preview.Candidate.Snapshot,
+		Positive: []string{"e06"}, Negative: []string{"e03", "e04"},
+	}, &saved, 200)
+	var reviewed model.Case
+	api.call("PATCH", "cases/"+c.ID, map[string]any{
+		"version": c.Version, "owner": "fixture-analyst", "note": "Review the parent process",
+	}, &reviewed, 200)
+	if reviewed.Owner != "fixture-analyst" || !slices.Equal(reviewed.Notes, []string{"Review the parent process"}) {
+		t.Fatal("expected a reviewed case before backup")
+	}
+	export := func(operator client) string {
+		var bundle launch
+		operator.call("POST", "bundles/preview", map[string]string{"id": saved.ID}, &bundle, 200)
+		return bundle.Data
+	}
+	before := export(api)
+	backup, restored := filepath.Join(dir, "backup.db"), filepath.Join(dir, "restored.db")
+	if err := original.Backup(t.Context(), backup); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.Restore(t.Context(), backup, restored); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := os.ReadFile("internal/serviceinput/testdata/app.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for pass, want := range []ingest.Summary{{Accepted: 3}, {Duplicates: 3}} {
+		lite, store := db(t, restored)
+		if err := store.ConfigureServices(t.Context(), "", "lite", false, nil); err != nil {
+			t.Fatal(err)
+		}
+		service := lite
+		service.w = "svc-store"
+		if pass == 0 {
+			lite.call("POST", "services/workspaces", map[string]string{"id": "store"}, nil, 200)
+			service.call("POST", "services/shop/connect", map[string]any{
+				"create": true,
+				"service": map[string]any{
+					"id": "shop", "name": "Store", "environment": "production", "owner": "retail",
+					"domain": "shop.test", "routes": []string{"/", "/api/login", "/api/orders"},
+				},
+				"sources": []map[string]string{{"id": "api", "mode": "import", "format": "app", "resource": "shop-api"}},
+			}, nil, 200)
+		}
+		var result ingest.Summary
+		service.call("POST", "services/shop/sources/api/import", map[string]string{"data": string(rows)}, &result, 200)
+		if result.Accepted != want.Accepted || result.Duplicates != want.Duplicates || result.Invalid+result.Conflicts != 0 {
+			t.Fatalf("service import on pass %d: %+v", pass, result)
+		}
+		state := lite.state()
+		if state.Count != 8 || !reflect.DeepEqual(state.Cases, []model.Case{reviewed}) || before == "" || export(lite) != before {
+			t.Fatal("existing investigation changed after service import")
+		}
+		var run app.Result
+		lite.call("POST", "tests/"+saved.ID+"/run", struct{}{}, &run, 200)
+		if !run.Pass || !slices.Equal(run.Matches, []string{"e06"}) {
+			t.Fatalf("frozen test changed after service import: %+v", run)
+		}
+		if err := store.DB.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestDelivery(t *testing.T) {
 	c, _ := db(t, filepath.Join(t.TempDir(), "lite.db"))
 	importRows := func(data string, appendRows bool) launch {

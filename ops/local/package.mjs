@@ -303,6 +303,16 @@ import sys
 import tarfile
 
 output, revision, *files = sys.argv[1:]
+
+# A C linker can retain local source paths in DWARF even if the Go
+# compiler reports -trimpath. Check the actual staged bytes before publish.
+markers = (
+    b"/" + b"users/", b"/" + b"home/", b"/" + b"root/", b"/var/" + b"folders/",
+    b"/private/" + b"tmp/", b"/private/" + b"var/", b":\\users" + b"\\", b":/users" + b"/",
+    os.fsencode(os.getcwd() + os.sep).lower(),
+)
+overlap = max(map(len, markers)) - 1
+
 def member(name, size):
     info = tarfile.TarInfo(name)
     info.mode = 0o755 if name.startswith("bin/") else 0o644
@@ -335,12 +345,18 @@ with tarfile.open(output, mode="r:gz") as archive:
                     raise ValueError("revision changed")
                 continue
             with open(info.name, "rb") as original:
+                tail = b""
                 while True:
                     block = original.read(1048576)
                     if data.read(1048576) != block:
                         raise ValueError("archive contents differ from " + info.name)
                     if not block:
                         break
+                    if info.name.startswith("bin/"):
+                        sample = tail + block.lower()
+                        if any(marker in sample for marker in markers):
+                            raise ValueError("Host path in packaged executable. Check compiler and linker debug information.")
+                        tail = sample[-overlap:]
 `
 
 function checkedRevision() {

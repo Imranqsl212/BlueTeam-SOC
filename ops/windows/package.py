@@ -94,7 +94,76 @@ def archive(records):
     return buf.getvalue()
 
 
+def offline_scripts(template, checksum):
+    """Reuse Lite's checks and launch path with a strictly local ZIP."""
+    require(re.fullmatch("[0-9a-f]{64}", checksum), "Expected a SHA-256.")
+    text = template.decode("ascii").replace("\r\n", "\n")
+    require(text.count("@ZIP_SHA256@") == text.count("@RELEASE_TAG@") == 1,
+            "Invalid installer placeholders.")
+    text = text.replace("@ZIP_SHA256@", checksum)
+    header, sep, rest = text.partition("$Url = ")
+    require(sep and "@RELEASE_TAG@" in rest.partition("\n")[0],
+            "Expected the pinned download URL.")
+    text = header + rest.partition("\n")[2]
+    before, sep, rest = text.partition("    if ($Archive) {\n")
+    source, branch, rest = rest.partition("    } else {\n")
+    download, end, after = rest.partition("    }\n")
+    require(sep and branch and end and download.strip().startswith("Invoke-WebRequest ")
+            and "[IO.File]::Copy(" in source and "Get-FileHash" in after
+            and "Expand-Archive" in after and "::Move(" in after,
+            "Expected the local archive and install checks.")
+    # Resolve only a caller-selected copy on a local drive. Reparse points
+    # in an ancestor could otherwise redirect a local-looking path.
+    validate = r"""    if (!$Archive) { throw 'Specify -Archive with the local Lite ZIP.' }
+    if ($Archive -notmatch '^(?:[A-Za-z]:\\|\.\\)[^:]+$') { throw 'Use a drive path or a file in the current folder.' }
+    $LocalZip = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Archive)
+    if ($LocalZip -notmatch '^[A-Za-z]:\\' -or [IO.DriveInfo]::new([IO.Path]::GetPathRoot($LocalZip)).DriveType -ne 'Fixed') { throw 'Use a ZIP on a local fixed drive.' }
+    $File = [IO.FileInfo]::new($LocalZip)
+    $Parent = $File.Directory
+    $Directories = [Collections.Generic.Stack[IO.DirectoryInfo]]::new()
+    while ($Parent) {
+        $Directories.Push($Parent)
+        $Parent = $Parent.Parent
+    }
+    while ($Directories.Count) {
+        $Parent = $Directories.Pop()
+        if (!$Parent.Exists -or ($Parent.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Use a ZIP in a folder without links.' }
+    }
+    if (!$File.Exists -or ($File.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Use a local ZIP without links.' }
+    [IO.File]::Copy($File.FullName, $Zip)
+"""
+    text = before + validate + after
+    text = text.replace("Use install-windows.ps1 from a verified release.", "Use a verified local kit.")
+    text = text.replace("during the download", "during installation")
+    text = text.replace("This source template is pinned when the release archive is packaged.",
+                        "Private build. Only a matching local ZIP can be installed.")
+    body = text[text.index("$ErrorActionPreference ="):]
+    install, condition, launch = body.partition("if ($Start) {\n")
+    launch = launch.strip().removesuffix("}").strip()
+    require(condition and launch.startswith("Start-Process ")
+            and not re.search(r"https?:|WebRequest|\$Url|@RELEASE_TAG@|@ZIP_SHA256@", text, re.I),
+            "Expected a local installer without a download step.")
+    # The command is pasted while in the directory with the verified kit.
+    lines = "$Archive = '.\\" + ZIP + "'\n" + install + launch
+    return {INSTALLER: text.encode("ascii"), COMMAND: one_line(lines)}
+
+
+def one_line(lines):
+    commands = []
+    for line in lines.splitlines():
+        command = line.strip()
+        if not command or command.startswith(("#", "if ($Expected -cnotmatch")):
+            continue
+        if commands and (commands[-1].endswith("{") or command.startswith("}")):
+            commands[-1] += " " + command
+        else:
+            commands.append(command)
+    return ("& { " + "; ".join(commands) + " }\n").encode("ascii")
+
+
 def scripts(template, tag, checksum):
+    if tag is None:
+        return offline_scripts(template, checksum)
     require(re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+(?:-rc\.[0-9]+)?", tag)
             and re.fullmatch("[0-9a-f]{64}", checksum), "Expected a release tag and a SHA-256.")
     text = template.decode("ascii").replace("\r\n", "\n")
@@ -115,17 +184,7 @@ def scripts(template, tag, checksum):
     require(download.strip().startswith("Invoke-WebRequest ") and launch.startswith("Start-Process ")
             and "Get-FileHash" in install and "Expand-Archive" in install and "::Move(" in install,
             "Expected literal download, validation, install and launch commands.")
-    commands = []
-    for line in (setup + download + install + launch).splitlines():
-        command = line.strip()
-        if not command or command.startswith(("#", "if ($Expected -cnotmatch")):
-            continue
-        if commands and (commands[-1].endswith("{") or command.startswith("}")):
-            commands[-1] += " " + command
-        else:
-            commands.append(command)
-    command = "& { " + "; ".join(commands) + " }\n"
-    return {INSTALLER: text.encode("ascii"), COMMAND: command.encode("ascii")}
+    return {INSTALLER: text.encode("ascii"), COMMAND: one_line(setup + download + install + launch)}
 
 
 def run(*args):
@@ -189,7 +248,10 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--binary", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
-    p.add_argument("--tag", required=True)
+    mode = p.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--tag", help="Build for a specific public download tag.")
+    mode.add_argument("--offline", action="store_true",
+                      help="Require a matching local ZIP. Generate no download URL.")
     try:
         package(p.parse_args())
     except ValueError as err:

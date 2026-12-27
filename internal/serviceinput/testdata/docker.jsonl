@@ -1,0 +1,5 @@
+{"Type":"container","Action":"start","Actor":{"ID":"00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"},"time":1773140409,"timeNano":1773140409123456789}
+{"time":"2026-03-10T11:00:09.124Z","stream":"stdout","log":"{\"level\":\"info\"}\n","container_id":"00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"}
+{"Type":"container","Action":"die","Actor":{"ID":"00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff","Attributes":{"exitCode":"7"}},"time":1773140411,"timeNano":1773140411100000000}
+{"Type":"container","Action":"start","Actor":{"ID":"00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"},"time":1773140412,"timeNano":1773140412333000000}
+{"Type":"container","Action":"restart","Actor":{"ID":"00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"},"time":1773140412,"timeNano":1773140412333000001}

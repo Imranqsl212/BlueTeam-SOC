@@ -1,4 +1,6 @@
+import { ImpactPanel, ImpactHistory, type ImpactScope } from './rules/ImpactPanel'
 import { useRussian } from './language'
+import { ruleDiagnostic } from './rules/diagnostic'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Download, UploadCloud, X, FlaskConical, Play } from 'lucide-react'
 import { request, type State, type Test } from './api'
@@ -264,22 +266,45 @@ export function Export({ test, close }: { test: Test; close: () => void }) {
 }
 
 type BundlePreview = {
+  service: boolean
   data: string
   formatted: string
   positive: string[]
   negative: string[]
 }
 
+const currentMapping = 'event-attrs/2'
+const rc3Mapping = 'event-attrs/1'
+
 function ExportDialog({ id, close }: { id: string; close: () => void }) {
   const ru = useRussian()
   const [preview, setPreview] = useState<BundlePreview>()
+  const [mapping, setMapping] = useState(currentMapping)
+  const [compatible, setCompatible] = useState<boolean>()
   const [err, error] = useState('')
   useEffect(() => {
     const controller = new AbortController()
-    request<{ data: string }>('/bundles/preview', { id }, 'POST', {}, controller.signal)
-      .then(({ data }) => {
+    request<{ data: string; supports_rc3: boolean }>(
+      '/bundles/preview',
+      { id, mapping },
+      'POST',
+      {},
+      controller.signal,
+    )
+      .then(({ data, supports_rc3 }) => {
         if (controller.signal.aborted) return
         const bundle = JSON.parse(data)
+        if (
+          bundle.manifest?.version !== 2 ||
+          bundle.manifest?.mapping !== mapping ||
+          typeof supports_rc3 !== 'boolean' ||
+          (mapping === rc3Mapping && !supports_rc3)
+        )
+          throw new Error(
+            ru
+              ? 'Версия полей не соответствует выбору.'
+              : 'The export does not match the selected mapping.',
+          )
         const { positive, negative } = bundle.case
         if (
           ![positive, negative].every(
@@ -288,23 +313,59 @@ function ExportDialog({ id, close }: { id: string; close: () => void }) {
           !positive.length
         )
           throw new Error(ru ? 'Неверные ожидаемые совпадения в пакете.' : 'Invalid bundle expectations')
-        setPreview({ data, formatted: JSON.stringify(bundle, null, 2), positive, negative })
+        setCompatible(supports_rc3)
+        setPreview({
+          data,
+          formatted: JSON.stringify(bundle, null, 2),
+          positive,
+          negative,
+          service: bundle.case.events?.[0]?.product === 'bluesoc-service',
+        })
       })
       .catch((e) => {
         if (!controller.signal.aborted) error(e instanceof Error ? e.message : String(e))
       })
     return () => controller.abort()
-  }, [id])
+  }, [id, mapping])
   function download(data: string) {
     const url = URL.createObjectURL(new Blob([data], { type: 'application/json' }))
     const a = document.createElement('a')
     a.href = url
-    a.download = 'case-' + id + '.json'
+    const name = preview?.service ? 'service-case-v2' : 'case-' + id
+    a.download = name + (mapping === rc3Mapping ? '-rc3' : '') + '.json'
     a.click()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
   return (
     <Dialog title={ru ? 'Проверка обезличенного экспорта' : 'Review sanitized export'} close={close}>
+      {compatible === true && (
+        <label>
+          {ru ? 'Версия у получателя' : 'Recipient version'}
+          <select
+            value={mapping}
+            disabled={!preview && !err}
+            onChange={(e) => {
+              setPreview(undefined)
+              error('')
+              setMapping(e.target.value)
+            }}
+          >
+            <option value={currentMapping}>
+              {ru ? 'Текущая сборка' : 'Current build'} · {currentMapping}
+            </option>
+            <option value={rc3Mapping}>
+              {ru ? 'Ранняя RC3' : 'Earlier RC3'} · {rc3Mapping}
+            </option>
+          </select>
+        </label>
+      )}
+      {compatible === false && (
+        <p>
+          {ru
+            ? 'Правило шлюза требует event-attrs/2. В ранней RC3 такое дело не откроется.'
+            : 'Gateway rules require event-attrs/2. Earlier RC3 builds cannot open this case.'}
+        </p>
+      )}
       {err ? (
         <div role="alert">
           <strong>
@@ -325,9 +386,13 @@ function ExportDialog({ id, close }: { id: string; close: () => void }) {
             {preview.negative.join(', ') || (ru ? 'нет' : 'none')}.
           </p>
           <p>
-            {ru
-              ? 'Исходные журналы, заметки, имена узлов и пользователей исключены. Перед загрузкой проверьте отметки UTC, имена программ, правило и ID событий.'
-              : 'Raw logs, notes and original host and user names are excluded. Review UTC times, executable names, rule and event IDs before downloading.'}
+            {preview.service
+              ? ru
+                ? 'Сервис, маршруты, ресурсы и ID запросов заменены локальными метками. Перед загрузкой проверьте время UTC, методы, коды ответов, задержки, результаты входа и решения шлюза.'
+                : 'The service, routes, resources and request IDs use case-local labels. Review UTC times, methods, status codes, latencies, sign-in outcomes and gateway decisions before downloading.'
+              : ru
+                ? 'Исходные журналы, заметки, имена узлов и пользователей исключены. Перед загрузкой проверьте отметки UTC, имена программ, правило и ID событий.'
+                : 'Raw logs, notes and original host and user names are excluded. Review UTC times, executable names, rule and event IDs before downloading.'}
           </p>
           <pre>{preview.formatted}</pre>
           <button className="primary" onClick={() => download(preview.data)}>
@@ -355,7 +420,9 @@ function SavedTest({
   test,
   role,
   review,
+  impact,
 }: {
+  impact: ImpactScope
   test: Test
   role: State['role']
   review: (test: Test) => void
@@ -384,7 +451,7 @@ function SavedTest({
       )
       show({ report, candidate })
     } catch (e) {
-      setError(String(e))
+      setError(ruleDiagnostic(e instanceof Error ? e.message : String(e), ru))
     } finally {
       setRunning(false)
     }
@@ -480,13 +547,14 @@ function SavedTest({
               {ru ? 'Вернуть сохранённый текст' : 'Restore saved rule'}
             </button>
           </div>
+          <ImpactPanel {...impact} caseID={test.case_id} testID={test.id} draft={draft} />
         </details>
       )}
     </article>
   )
 }
 
-export function Tests({ state, review }: { state: State; review: (test: Test) => void }) {
+export function Tests({ state, review, revoke, done }: ImpactScope & { review: (test: Test) => void }) {
   const ru = useRussian()
   const { canEdit } = permissions(state.role)
   return (
@@ -505,9 +573,16 @@ export function Tests({ state, review }: { state: State; review: (test: Test) =>
             : 'Saved tests are read only for your role. Open a rule to inspect its expected matches.'}
         </p>
       )}
+      {state.role !== 'viewer' && <ImpactHistory {...{ state, revoke, done }} />}
       {!state.tests.length && <p>{ru ? 'Сохранённых тестов пока нет.' : 'No saved tests yet.'}</p>}
       {state.tests.map((test) => (
-        <SavedTest key={state.workspace + '-' + test.id} test={test} role={state.role} review={review} />
+        <SavedTest
+          key={state.workspace + '-' + test.id}
+          test={test}
+          role={state.role}
+          review={review}
+          impact={{ state, revoke, done }}
+        />
       ))}
     </section>
   )

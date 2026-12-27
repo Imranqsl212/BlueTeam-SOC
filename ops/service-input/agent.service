@@ -1,0 +1,17 @@
+[Unit]
+Description=Blue SOC authorized Minimal agent
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+Type=simple
+UMask=0077
+NoNewPrivileges=true
+ExecStart="%h/bluesoc-node/kit/bluesoc-service" foreground "%h/bluesoc-node/tools" "%h/bluesoc-node/device" --allow-health
+Restart=on-abnormal
+RestartSec=5
+KillMode=control-group
+TimeoutStopSec=15
+
+[Install]
+WantedBy=default.target

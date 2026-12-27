@@ -16,8 +16,14 @@ import (
 // Administrative operations use small, flat objects with exact field names.
 // Reject duplicate, ambiguous and null values before opening a transaction.
 func adminBody(r *http.Request, fields map[string]any) error {
-	raw, err := io.ReadAll(io.LimitReader(r.Body, 4097))
-	if err != nil || len(raw) > 4096 || !utf8.Valid(raw) {
+	return readAdminFields(r.Body, 4096, fields)
+}
+
+// readAdminFields consumes exactly one object. A caller accepting nested
+// administrative objects passes those as RawMessage and checks each again.
+func readAdminFields(in io.Reader, limit int64, fields map[string]any) error {
+	raw, err := io.ReadAll(io.LimitReader(in, limit+1))
+	if err != nil || int64(len(raw)) > limit || !utf8.Valid(raw) {
 		return team.ErrInvalid
 	}
 	d := json.NewDecoder(bytes.NewReader(raw))

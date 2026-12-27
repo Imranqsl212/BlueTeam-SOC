@@ -1,0 +1,48 @@
+.svc .svc-trace {
+  max-width: 100%;
+  text-align: left;
+  min-width: 0;
+}
+.svc .svc-trace ol {
+  display: grid;
+  gap: 0;
+  padding: 0;
+}
+.svc .svc-trace li {
+  display: grid;
+  align-items: baseline;
+  grid-template-columns: 9px repeat(auto-fit, minmax(min(100%, 144px), 1fr));
+  gap: 6px 10px;
+  padding: 8px 0;
+  font-size: 13px;
+  border-bottom: 1px solid var(--line);
+}
+.svc .svc-trace li::before {
+  content: '';
+  border: 1px solid var(--muted);
+  border-radius: 50%;
+  width: 7px;
+  height: 7px;
+}
+.svc .svc-trace li[data-done='true']::before {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.svc .svc-trace li span:last-child {
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.svc .svc-trace li small {
+  display: block;
+  font: 11px/1.4 var(--mono);
+}
+@container service (max-width: 620px) {
+  .svc .svc-trace li {
+    grid-template-columns: 9px minmax(0, 1fr);
+  }
+  .svc .svc-trace li span:last-child {
+    grid-column: 2;
+  }
+}

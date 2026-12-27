@@ -15,6 +15,32 @@ Blue SOC has no activation service, advertising, mandatory analytics, seat limit
 
 No imported file is automatically uploaded for enrichment. No browser session or subscription credential is scraped. Provider secrets must never be embedded in event data, URLs, exports, screenshots, or normal logs.
 
+## Services data in the local candidate
+
+- Review the [source fields](service-input.md) before connecting a reader.
+  The service normalizer runs before SQLite or the Team service journal
+  accepts a record. The original view in this workspace means the retained,
+  minimized record. Source files, device queues and prior backups have
+  their own lifetimes. Restrict access to each of them.
+- Use stable route templates and gateway-generated request IDs. Keep tokens,
+  cookies, bodies, query strings, customer names and account identifiers out
+  of the export. Provide aliases for environments and infrastructure.
+  A request ID, precise time, short label or selected process name can
+  still correlate activity across systems.
+- The [export preparer](service-input-exports.md) reads local files.
+  Inspect the proposed scope and digest before creating a new file.
+  The [pair check](service-input-pair.md) only measures whether observations
+  can be joined. Neither command enrolls a source.
+- A configured [local receiver](service-notify.md) gets a small case notice
+  on loopback. Restrict the recipient, its queue and any downloaded [shift
+  report](service-api.md#hand-over-a-shift) to the intended staff. Pausing
+  an input or revoking a device stops future activity within its scope.
+  It does not erase evidence, withdraw an accepted notice or end a lab limit.
+- The optional [Team Services model](team-services-operations.md#optional-local-case-selection)
+  selects a section of a locally built review. It receives fixed choices.
+  Review the cited events and unknowns yourself. The model cannot change
+  rules, issue commands, apply a limit or mark a case resolved.
+
 ## What is sensitive
 
 Raw logs, normalized fields, host/user/process identifiers, notes, hunt queries, access reasons, backups, endpoint state, and model run history may contain personal or confidential information. File names and hashes can be sensitive even when file content is not collected. Command arguments are excluded from the endpoint default.

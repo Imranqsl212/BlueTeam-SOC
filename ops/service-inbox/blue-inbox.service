@@ -1,0 +1,17 @@
+[Unit]
+Description=Blue SOC local notification inbox
+StartLimitIntervalSec=90s
+StartLimitBurst=4
+
+[Service]
+Type=exec
+UMask=0077
+NoNewPrivileges=true
+LimitCORE=0
+ExecStart=%h/.local/bin/blue-inbox serve -dir %h/.local/state/blue-inbox
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=10s
+
+[Install]
+WantedBy=default.target

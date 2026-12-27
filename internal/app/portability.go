@@ -3,22 +3,32 @@ package app
 import (
 	"bluesoc/internal/access"
 	"bluesoc/internal/bundle"
+	"bluesoc/internal/detect"
 	"bluesoc/internal/ingest"
 	"database/sql"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 )
 
 func portability(tx *sql.Tx, w, path string, r *http.Request) (any, error) {
-	var p struct{ ID, Data string }
-	if err := body(r, &p); err != nil {
-		return nil, err
-	}
-	if path == "bundles/open" && !access.MayCreate(r.Context()) {
-		return nil, createDenied
-	}
 	if path == "bundles/preview" {
+		var p struct {
+			ID      string `json:"id"`
+			Mapping string `json:"mapping"`
+		}
+		if err := body(r, &p); err != nil {
+			return nil, err
+		}
+		export := bundle.Export
+		switch p.Mapping {
+		case "", detect.MappingVersion:
+		case "event-attrs/1":
+			export = bundle.ExportForRC3
+		default:
+			return nil, errors.New("unsupported export mapping")
+		}
 		t, events, err := frozen(tx, w, p.ID)
 		if err != nil {
 			return nil, err
@@ -31,11 +41,30 @@ func portability(tx *sql.Tx, w, path string, r *http.Request) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		data, err := bundle.Export(bundle.Case{Events: events, A: a, B: t.Rule, Positive: t.Positive, Negative: t.Negative})
+		data, err := export(bundle.Case{Events: events, A: a, B: t.Rule, Positive: t.Positive, Negative: t.Negative})
 		if err != nil {
 			return nil, err
 		}
-		return obj{"data": string(data)}, nil
+		preview := obj{"data": string(data)}
+		// Preserve the original single-field envelope for clients that
+		// forward it to inspect or open without selecting a target.
+		if p.Mapping != "" {
+			rule, err := detect.Parse(t.Rule)
+			if err != nil {
+				return nil, err
+			}
+			preview["supports_rc3"] = !slices.Contains(rule.Fields(), "http_status_class")
+		}
+		return preview, nil
+	}
+	var p struct {
+		Data string `json:"data"`
+	}
+	if err := body(r, &p); err != nil {
+		return nil, err
+	}
+	if path == "bundles/open" && !access.MayCreate(r.Context()) {
+		return nil, createDenied
 	}
 	b, err := bundle.Open([]byte(p.Data))
 	if err != nil {

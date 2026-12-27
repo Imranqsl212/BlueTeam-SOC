@@ -53,7 +53,7 @@ func (s *Store) EnableTeam(ctx context.Context, db *sql.DB, p *access.Policy) er
 	// are local to the node. They are intentionally excluded from this binding.
 	if err := s.transaction(ctx, func(tx *sql.Tx) error {
 		for w := range spaces {
-			if w == s.liveWorkspace {
+			if w == s.liveWorkspace || s.serviceTeamSpace(w) {
 				continue
 			}
 			var src, a, b string
@@ -94,8 +94,16 @@ func (s *Store) EnableTeam(ctx context.Context, db *sql.DB, p *access.Policy) er
 			return err
 		}
 	}
+	for _, w := range s.services.Workspaces {
+		if _, ok := spaces[w]; !ok {
+			return team.ErrDenied
+		}
+		if err := s.bindServiceProjection(ctx, db, w); err != nil {
+			return err
+		}
+	}
 	for w, digest := range spaces {
-		if w == s.liveWorkspace {
+		if w == s.liveWorkspace || s.serviceTeamSpace(w) {
 			continue
 		}
 		if err := team.BindEvidence(ctx, db, w, digest); err != nil {
@@ -133,7 +141,7 @@ func (s *Store) authorize(ctx context.Context, w string) (context.Context, error
 	if id.Role != role {
 		return nil, team.ErrDenied
 	}
-	return context.WithValue(ctx, teamContext{}, session{s.teamDB, id.ID, w == s.liveWorkspace}), nil
+	return context.WithValue(ctx, teamContext{}, session{s.teamDB, id.ID, w == s.liveWorkspace || s.serviceTeamSpace(w)}), nil
 }
 
 func scopedCase(ctx context.Context, tx *sql.Tx, w, id string) (model.Case, error) {

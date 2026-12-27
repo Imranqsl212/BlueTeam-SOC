@@ -12,13 +12,15 @@ import (
 
 	"bluesoc/internal/detect"
 	"bluesoc/internal/model"
+	"bluesoc/internal/serviceinput"
 )
 
 const (
-	currentVersion = 2
-	MaxBytes       = 2 << 20
-	maxEvents      = 2000
-	source         = "source-1"
+	currentVersion  = 2
+	originalMapping = "event-attrs/1"
+	MaxBytes        = 2 << 20
+	maxEvents       = 2000
+	source          = "source-1"
 )
 
 type Case struct {
@@ -69,7 +71,11 @@ type row struct {
 func (r row) event(user string) model.Event {
 	attrs := make(map[string]any, len(r.Attrs))
 	for k, v := range r.Attrs {
-		attrs[k] = v
+		if r.Product == serviceinput.Product && (k == "status" || k == "latency_ms") {
+			attrs[k] = json.Number(v)
+		} else {
+			attrs[k] = v
+		}
 	}
 	return model.Event{
 		Schema: 1, Workspace: "portable", Source: source, Host: "host-1", User: user,
@@ -130,25 +136,50 @@ func Export(c Case) ([]byte, error) {
 	return encodeCase(c, currentVersion)
 }
 
+// ExportForRC3 writes a v2 copy for readers that require event-attrs/1.
+// Only process and application authentication rules share that mapping.
+func ExportForRC3(c Case) ([]byte, error) {
+	return encodeMapped(c, currentVersion, originalMapping)
+}
+
 func encodeCase(c Case, version int) ([]byte, error) {
+	return encodeMapped(c, version, detect.MappingVersion)
+}
+
+// Both exporters and the reader use the same checks for the target mapping.
+// The rule, event and payload digests stay unchanged.
+func encodeMapped(c Case, version int, mapping string) ([]byte, error) {
 	if len(c.Events) == 0 || len(c.Events) > maxEvents || len(c.Positive) == 0 || len(c.Positive)+len(c.Negative) > len(c.Events) {
 		return nil, errors.New("expected one reviewed case of 1–2000 events and at least one required positive")
 	}
-	a, ruleA, err := sanitizeRule(c.A)
+	names := aliases{}
+	a, ruleA, err := names.sanitizeRule(c.A, false)
 	if err != nil {
 		return nil, err
 	}
-	b, ruleB, err := sanitizeRule(c.B)
+	b, ruleB, err := names.sanitizeRule(c.B, true)
 	if err != nil {
 		return nil, err
 	}
 	if a.ID != b.ID {
 		return nil, errors.New("rule revisions must share a logical ID")
 	}
+	httpCase := a.EventKind() == "http_request"
+	if httpCase != (b.EventKind() == "http_request") || httpCase && version != currentVersion {
+		return nil, errHTTPCase
+	}
 	cleanA, errA := detect.Parse(ruleA)
 	cleanB, errB := detect.Parse(ruleB)
 	if errA != nil || errB != nil {
 		return nil, errors.New("sanitized rules could not be verified")
+	}
+	if cleanA.ID != cleanB.ID {
+		return nil, errHTTPRule
+	}
+	// The original service grammar allowed only the application filter.
+	// In particular it had no virtual HTTP status class.
+	if mapping == originalMapping && httpCase && cleanA.ID != "portable-service-auth" {
+		return nil, errors.New("RC3 supports only process and application authentication cases. Gateway rules require event-attrs/2")
 	}
 	p := payload{A: ruleA, B: ruleB, Positive: bounded[string]{}, Negative: bounded[string]{}}
 	first := c.Events[0]
@@ -156,7 +187,6 @@ func encodeCase(c Case, version int) ([]byte, error) {
 		p.User = "user-1"
 	}
 	var bucket time.Time
-	names := aliases{}
 	ids, err := eventAliases(c.Events, version)
 	if err != nil {
 		return nil, err
@@ -173,16 +203,27 @@ func encodeCase(c Case, version int) ([]byte, error) {
 			bucket = stamp.Truncate(5 * time.Minute)
 		}
 		if e.Schema != 1 || e.Workspace == "" || e.Source == "" || e.Host == "" ||
-			e.Workspace != first.Workspace || e.Source != first.Source || e.Host != first.Host || e.User != first.User ||
-			!stamp.Truncate(5*time.Minute).Equal(bucket) {
+			e.Workspace != first.Workspace || e.Source != first.Source || e.Host != first.Host || e.User != first.User {
 			return nil, errors.New("events must share one incident scope and schema")
+		}
+		if !stamp.Truncate(5 * time.Minute).Equal(bucket) {
+			return nil, errors.New("portable cases require one five-minute UTC bucket")
 		}
 		// Replay uses device_id even in offline endpoint imports. Dropping
 		// that scope could join two unrelated process instances on rewind.
 		if e.Product == "bluesoc-endpoint" {
 			return nil, fmt.Errorf("portable cases cannot preserve device scope for record %d", i+1)
 		}
-		safe := names.sanitize(e, ids[e.ID])
+		var safe row
+		if httpCase {
+			environment, _ := first.Attrs["environment"].(string)
+			safe, err = names.serviceRow(e, ids[e.ID], environment)
+			if err != nil {
+				return nil, err
+			}
+		} else {
+			safe = names.sanitize(e, ids[e.ID])
+		}
 		if safe.Kind == "" {
 			return nil, fmt.Errorf("portable cases cannot preserve the event kind for record %d", i+1)
 		}
@@ -200,6 +241,9 @@ func encodeCase(c Case, version int) ([]byte, error) {
 	}
 	if len(triggers) == 0 {
 		return nil, errors.New("the active rule creates no incident")
+	}
+	if httpCase && !names.preservesHTTP(c.Events, cleanEvents, ids) {
+		return nil, errors.New("sanitization changes request grouping or confidence")
 	}
 	if !preservesReplay(c.Events, cleanEvents, triggers, ids) {
 		return nil, errors.New("sanitization changes the replay order, graph or evidence references")
@@ -221,6 +265,7 @@ func encodeCase(c Case, version int) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	m.Mapping = mapping
 	data, err := json.Marshal(envelope{m, p})
 	if err != nil {
 		return nil, err
@@ -271,6 +316,9 @@ func Open(data []byte) (Case, error) {
 		return Case{}, errors.New("unsupported bundle version")
 	}
 	expected, err := seal(p, version)
+	if env.Manifest.Mapping == originalMapping {
+		expected.Mapping = originalMapping
+	}
 	if err != nil || expected != env.Manifest {
 		return Case{}, errors.New("unsupported bundle manifest or digest mismatch")
 	}
@@ -282,7 +330,7 @@ func Open(data []byte) (Case, error) {
 	for _, r := range p.Events {
 		c.Events = append(c.Events, r.event(p.User))
 	}
-	canonical, err := encodeCase(c, version)
+	canonical, err := encodeMapped(c, version, expected.Mapping)
 	if err != nil {
 		return Case{}, err
 	}

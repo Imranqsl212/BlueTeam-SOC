@@ -223,20 +223,31 @@ func verifySnapshot(ctx context.Context, path string) error {
 	if invalid {
 		return errors.New("invalid references or records in snapshot")
 	}
-	rows, err := db.DB.QueryContext(ctx, `SELECT e.w,s.source,e.id,e.ts,e.hash,e.data,o.raw
- FROM events e JOIN spaces s USING(w) LEFT JOIN originals o USING(w,id)`)
+	services, err := checkServiceSnapshot(ctx, db.DB)
+	if err != nil {
+		return err
+	}
+	projection := "''"
+	if services.positions != nil {
+		projection = "coalesce((SELECT i.received FROM service_events i WHERE i.w=e.w AND i.id=e.id),'')"
+	}
+	rows, err := db.DB.QueryContext(ctx, `SELECT e.w,s.source,e.id,e.ts,e.hash,e.data,o.raw,`+projection+`
+ FROM events e JOIN spaces s USING(w) LEFT JOIN originals o USING(w,id) ORDER BY e.rowid`)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var w, source, id, ts, digest, data, raw string
-		if err = rows.Scan(&w, &source, &id, &ts, &digest, &data, &raw); err != nil {
+		var w, source, id, ts, digest, data, raw, receipt string
+		if err = rows.Scan(&w, &source, &id, &ts, &digest, &data, &raw, &receipt); err != nil {
 			return err
 		}
 		var e model.Event
 		if !json.Valid([]byte(data)) || decode(data, &e) != nil || e.ID != id || e.Workspace != w || e.Source != source || e.Hash != digest || hash(raw) != digest {
 			return errors.New("event identity or original evidence digest mismatch")
+		}
+		if err = services.verifyEvent(e, raw, receipt); err != nil {
+			return err
 		}
 		stamp, err := time.Parse(time.RFC3339Nano, ts)
 		if err != nil || e.TS != stamp.UTC().Format(time.RFC3339Nano) {

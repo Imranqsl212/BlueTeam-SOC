@@ -8,6 +8,29 @@ For installed Lite, follow the [backup and restore instructions](lite-preview.md
 
 Verify the new archive against an independently trusted checksum before extracting it. Restore into a fresh directory and check health, workspace counts, evidence, saved tests, notes, audit, import, backup and restart. For rollback, stop the new build and put the original installation back at its original path. Keep the updated copy separate.
 
+## Moving a copy from RC2 to the local Services candidate
+
+Start with a private, stopped copy. Check existing investigations in that
+copy before adding a service. Retain the old program and an untouched,
+restorable data set. The candidate creates additional SQLite tables and
+indexes when a service workspace is created or reopened for writing. Existing case links and saved rule tests must
+survive a restart. Use a new service workspace for approved readers.
+An older program does not understand these service records.
+
+For a [single site](service-vps.md), keep the separate data directory,
+authorized inputs, state of the local recipient and access material
+together. For [Team Services](team-services-operations.md#copy-and-recover-the-stopped-set),
+stop every writer first. Use that deployment's paired copy procedure and an
+independent access checkpoint. The general Team snapshot tool will refuse
+a live journal. Review current grants and revocations before reconnecting.
+Older API cases without a stored comparison retain their observations and
+show the missing baseline explicitly.
+
+For rollback, stop the candidate, preserve new evidence separately and
+restore the original program with its original copy. Do not point an older
+program at a partially migrated directory. Verify a matching case, rule
+revision, note, audit event and device authorization before resuming.
+
 ## Team schema v2
 
 Read [Team store migration](team-store.md) and [paired recovery](team-recovery.md) first. Take matching stopped-state SQLite and PostgreSQL backups. Restore both into fresh isolated targets, start the candidate against the restored pair, and inspect the read-only access reconciliation report. A legacy v1 baseline is incomplete historical evidence and must not silently grant access. Reject divergent, conflicting, or incomplete schemas rather than repairing them automatically.

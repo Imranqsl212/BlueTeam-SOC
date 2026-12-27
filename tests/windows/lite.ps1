@@ -6,12 +6,14 @@ param(
     [Parameter(Mandatory)][string] $PackageDir,
     [Parameter(Mandatory)][ValidatePattern('^[a-fA-F0-9]{64}$')][string] $ManifestSha256,
     [ValidatePattern('^[a-f0-9]{40}$')][string] $ExpectedRevision,
-    [switch] $Online
+    [switch] $Online,
+    [switch] $LocalKit
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 Set-StrictMode -Version 2
 if ($env:OS -ne 'Windows_NT') { throw 'Use a clean Windows x64 host.' }
+if ($LocalKit -and $Online) { throw 'A local kit must not request a download.' }
 Add-Type -AssemblyName System.Net.Http
 
 function Assert-True([bool]$Condition, [string]$Reason) {
@@ -95,6 +97,7 @@ function Start-Process([string]$FilePath, [string]$WorkingDirectory, [string]$Ar
 }
 if (!$Online) {
     function Invoke-WebRequest([switch]$UseBasicParsing, [string]$Uri, [string]$OutFile, [int]$TimeoutSec) {
+        if ($LocalKit) { throw 'Unexpected download attempt during a local installation.' }
         Assert-True ($UseBasicParsing -and $TimeoutSec -eq 180) 'Unexpected download parameters.'
         Assert-True ($Uri -cmatch '^https://github\.com/Imranqsl212/BlueTeam-SOC/releases/download/v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?/blue-soc-lite-windows-amd64\.zip$') 'Unexpected release URL.'
         $Capture.Downloads++
@@ -128,11 +131,11 @@ function Invoke-Cli([string]$Arguments, [int]$Code, [string]$Message = '') {
         Assert-True ($Child.ExitCode -eq $Code -and $ErrText.Result.Contains($Message)) "CLI result mismatch for $Arguments"
     } finally { Close-LiteProcess $Child }
 }
-function Invoke-Local([string]$Method, [string]$Path, [hashtable]$Body) {
+function Invoke-Local([string]$Method, [string]$Path, [hashtable]$Body, [string]$Workspace = 'demo-third-export') {
     $Request = [Net.Http.HttpRequestMessage]::new([Net.Http.HttpMethod]::new($Method), "$Origin$Path")
     try {
         $Request.Headers.Add('Origin', $Origin)
-        $Request.Headers.Add('X-Workspace', 'demo-third-export')
+        $Request.Headers.Add('X-Workspace', $Workspace)
         if ($null -ne $Body) {
             $Json = ConvertTo-Json -InputObject $Body -Depth 10 -Compress
             $Request.Content = [Net.Http.StringContent]::new($Json, [Text.Encoding]::UTF8)
@@ -179,7 +182,45 @@ function Invoke-Session([string]$Arguments, [scriptblock]$Verify) {
         Assert-True ($Server.WaitForExit(10000) -and $Server.ExitCode -eq 0) 'Unclean Lite exit.'
     } finally { Close-LiteProcess $Server }
 }
+function Test-LocalServices([switch]$First) {
+    $Services = '/api/v1/services'
+    $Space = 'svc-check'
+    $Shop = "$Services/shop"
+    if ($First) {
+        $Created = Invoke-Local POST "$Services/workspaces" @{id='check'}
+        Assert-True ($Created.workspace -ceq $Space) 'Unexpected service workspace.'
+        $null = Invoke-Local POST $Services @{
+            id='shop'; name='Shop'; environment='test'; owner='retail'; routes=@('/api/orders')
+        } $Space
+        $Observed = [DateTime]::UtcNow.ToString('o')
+        foreach ($Format in 'nginx', 'app') {
+            $InputId = 'copy-' + $Format
+            $null = Invoke-Local POST "$Shop/sources" @{
+                id=$InputId; format=$Format; mode='import'; resource=$InputId; trusted_request_id=$true
+            } $Space
+            $Record = @{
+                id='op-' + $Format; ts=$Observed; method='GET'; route='/api/orders'
+                request_id='1234567890abcdef1234567890abcdef'; status=200
+            }
+            if ($Format -eq 'nginx') { $Record.request_time = 0.125 }
+            else { $Record.latency_ms = 120 }
+            $Batch = @{data=(ConvertTo-Json -InputObject $Record -Compress)}
+            $Result = Invoke-Local POST "$Shop/sources/$InputId/import" $Batch $Space
+            Assert-True ($Result.accepted -eq 1) 'Expected an accepted private service event.'
+            $Repeat = Invoke-Local POST "$Shop/sources/$InputId/import" $Batch $Space
+            Assert-True ($Repeat.accepted -eq 0 -and $Repeat.duplicates -eq 1) 'Unexpected repeated import.'
+        }
+    }
+    $Current = Invoke-Local GET $Shop $null $Space
+    Assert-True ($Current.traffic.requests -eq 1 -and $Current.traffic.paired -eq 1) 'Expected one observed order.'
+    $Records = Invoke-Local GET "$Shop/events" $null $Space
+    Assert-True ($Records.events.Count -eq 2) 'Expected two observations.'
+    $Control = Invoke-Local GET "$Shop/protection" $null $Space
+    Assert-True (!$Control.available) 'Unexpected gateway in the private install.'
+    Write-Host 'Verified a local service import with two records and one counted order.'
+}
 function Test-Saved {
+    if ($LocalKit) { Test-LocalServices }
     Assert-True ($State.cases[0].notes[0] -eq $Note) 'Saved note missing.'
     Assert-True ($State.tests.Count -eq 1 -and $State.tests[0].id -eq $TestId) 'Saved test missing.'
     $Result = Invoke-Local POST "/api/v1/tests/$TestId/run" @{}
@@ -208,6 +249,14 @@ try {
     $Program = "$Root\app\bluesoc.exe"
     $Command = "$Sandbox\one-command.ps1"
     [IO.File]::Copy("$PackageDir\one-command.txt", $Command)
+    if ($LocalKit) {
+        foreach ($Script in @($Command, $Installer)) {
+            Assert-True ((Get-Content -Raw -LiteralPath $Script) -notmatch 'https?:|WebRequest|\$Url') 'Unexpected URL in local setup.'
+        }
+        Test-Refusal { & $Installer } 'Specify -Archive'
+        Test-Refusal { & $Installer -Archive 'Z:relative.zip' } 'Use a drive path'
+        Assert-True (!$Capture.Launch -and [IO.Directory]::GetFileSystemEntries($env:LOCALAPPDATA).Length -eq 0) 'Missing ZIP left state.'
+    }
     [IO.File]::WriteAllText("$Sandbox\bad.zip", 'synthetic')
     Test-Refusal { & $Installer -Archive "$Sandbox\bad.zip" -Start } 'SHA-256 mismatch'
     Assert-True (!$Capture.Launch -and [IO.Directory]::GetFileSystemEntries($env:LOCALAPPDATA).Length -eq 0) 'Bad archive left state.'
@@ -217,9 +266,15 @@ try {
     Test-Refusal { & $Command } 'already exists'
     [IO.Directory]::Move($Root, "$Sandbox\offline")
     $InstallClock = [Diagnostics.Stopwatch]::StartNew()
-    & $Command
-    Assert-True ($Capture.Launch -and ($Online -or $Capture.Downloads -eq 1)) 'Expected one install and launch.'
-    Write-Host "Verified installer, refusal and one-command launch. Online = $Online"
+    if ($LocalKit) {
+        Push-Location -LiteralPath $PackageDir
+        try { & $Command } finally { Pop-Location }
+        Assert-True ($Capture.Launch -and $Capture.Downloads -eq 0) 'Expected a local install and launch.'
+    } else {
+        & $Command
+        Assert-True ($Capture.Launch -and ($Online -or $Capture.Downloads -eq 1)) 'Expected one install and launch.'
+    }
+    Write-Host "Verified installer, refusal and one-command launch. Online = $Online. Local kit = $LocalKit."
 
     Test-Private "$Root\data\evidence.db" $true
     Invoke-Session $Capture.Launch {
@@ -244,6 +299,7 @@ try {
         $Replay = Invoke-Local POST $Run @{}
         Assert-True ($Replay.pass -and ($Replay.matches -join ',') -eq 'e06') 'Stored rule changed after draft.'
         $null = Invoke-Local PATCH "/api/v1/cases/$($Case.id)" @{version=$Case.version; note=$Note}
+        if ($LocalKit) { Test-LocalServices -First }
     }
     Test-Private "$Root\data\evidence.db" $true
     Invoke-Session $Capture.Launch { Test-Saved }

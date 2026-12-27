@@ -103,7 +103,14 @@ func hasLiveBinding(ctx context.Context, tx *sql.Tx, w string) (bool, error) {
 // workspace. A domain-separated pin in the original evidence table protects
 // against starting an old snapshot-only server over live decisions.
 func BindLive(ctx context.Context, db *sql.DB, w, identity, rules string) error {
-	if !liveWorkspace.MatchString(w) || len(identity) != 64 || len(rules) != 64 {
+	if !liveWorkspace.MatchString(w) {
+		return ErrInvalid
+	}
+	return bindJournal(ctx, db, w, identity, rules)
+}
+
+func bindJournal(ctx context.Context, db *sql.DB, w, identity, rules string) error {
+	if len(identity) != 64 || len(rules) != 64 {
 		return ErrInvalid
 	}
 	a, err := hex.DecodeString(identity)
@@ -192,7 +199,14 @@ func (r LiveRow) valid(device string) bool {
 // row lock orders all commits within a workspace, even across receivers.
 // Reject the entire batch on conflict, including new rows before a collision.
 func AppendLive(ctx context.Context, db *sql.DB, w, device string, rows []LiveRow) (LiveReceipt, error) {
-	if !liveWorkspace.MatchString(w) || !liveDevice.MatchString(device) || len(rows) == 0 || len(rows) > 256 {
+	if !liveWorkspace.MatchString(w) {
+		return LiveReceipt{}, ErrInvalid
+	}
+	return appendJournal(ctx, db, w, device, rows, 256)
+}
+
+func appendJournal(ctx context.Context, db *sql.DB, w, device string, rows []LiveRow, limit int) (LiveReceipt, error) {
+	if !liveDevice.MatchString(device) || len(rows) == 0 || len(rows) > limit {
 		return LiveReceipt{}, ErrInvalid
 	}
 	ids := make([]string, 0, len(rows))
@@ -200,7 +214,7 @@ func AppendLive(ctx context.Context, db *sql.DB, w, device string, rows []LiveRo
 	size := 0
 	for _, r := range rows {
 		size += len(r.Raw)
-		if size > 16<<20 || !r.valid(device) {
+		if size > 16<<20 || !validJournalRow(w, device, r) {
 			return LiveReceipt{}, ErrInvalid
 		}
 		if previous, ok := pending[r.ID]; ok {
@@ -213,6 +227,9 @@ func AppendLive(ctx context.Context, db *sql.DB, w, device string, rows []LiveRo
 		pending[r.ID] = r.Raw
 	}
 	return transact(ctx, db, func(tx *sql.Tx) (LiveReceipt, error) {
+		if err := checkServiceBinding(ctx, tx, w); err != nil {
+			return LiveReceipt{}, err
+		}
 		var head int64
 		finish := ingesttrace.Start(ctx, ingesttrace.HeadLock)
 		err := tx.QueryRowContext(ctx, `SELECT head FROM bluesoc_live.workspaces WHERE workspace=$1 FOR UPDATE`, w).Scan(&head)
@@ -283,7 +300,7 @@ func AppendLive(ctx context.Context, db *sql.DB, w, device string, rows []LiveRo
 // LiveHead and LivePage are internal projection operations. They do not
 // authorize an HTTP client to read a workspace.
 func LiveHead(ctx context.Context, db *sql.DB, w string) (int64, error) {
-	if !liveWorkspace.MatchString(w) {
+	if !journalWorkspace(w) {
 		return 0, ErrInvalid
 	}
 	conn, release, err := ingesttrace.Checkout(ctx, db, ingesttrace.PageHeadCheckout)
@@ -313,7 +330,7 @@ func LivePage(ctx context.Context, db *sql.DB, w string, after int64, limit int)
 // append-only, so later commits cannot change this prefix. Publication
 // still checks the current head before making a projection visible.
 func LivePageThrough(ctx context.Context, db *sql.DB, w string, after, head int64, limit int) ([]LiveRecord, error) {
-	if !liveWorkspace.MatchString(w) || after < 0 || head < 0 || limit < 1 || limit > 256 {
+	if !journalWorkspace(w) || after < 0 || head < 0 || limit < 1 || limit > 256 {
 		return nil, ErrInvalid
 	}
 	if after > head {
@@ -347,7 +364,7 @@ func LivePageThrough(ctx context.Context, db *sql.DB, w string, after, head int6
 			return nil, safeError(ctx, err)
 		}
 		sum := sha256.Sum256(r.Raw)
-		if r.Position != after+int64(len(page))+1 || !bytes.Equal(digest, sum[:]) || !r.valid(r.Device) {
+		if r.Position != after+int64(len(page))+1 || !bytes.Equal(digest, sum[:]) || !validJournalRow(w, r.Device, r.LiveRow) {
 			return nil, ErrStore
 		}
 		r.Ingested = ingested.UTC().Format(time.RFC3339Nano)

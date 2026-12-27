@@ -3,7 +3,15 @@
 import { test } from 'node:test'
 import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -33,7 +41,14 @@ test('Team retains access policy and revocations through clean starts and reject
   const work = join(cwd, '.work')
   mkdirSync(work, { recursive: true, mode: 0o700 })
   check(lstatSync(work).isDirectory(), 'Expected a local .work directory')
-  const root = mkdtempSync(join(work, 'team-demo-'))
+  // The admin browser only accepts disposable roots below this checkout.
+  // PostgreSQL uses a byte limit for the canonical path, including its file name.
+  const parent = realpathSync(work)
+  const fits = (prefix) =>
+    Buffer.byteLength(join(parent, prefix + 'XXXXXX', 'socket', '.s.PGSQL.15437')) < 104
+  const prefix = fits('team-demo-') ? 'team-demo-' : 't'
+  check(fits(prefix), 'Use a shorter checkout path for the isolated PostgreSQL socket.')
+  const root = mkdtempSync(join(parent, prefix))
   const env = {
     PATH: process.env.PATH,
     LC_ALL: 'C',

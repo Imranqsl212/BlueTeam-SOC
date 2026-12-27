@@ -7,7 +7,10 @@ info:
     The web client and API share the origin printed by `bluesoc serve`. Lite trusts local
     callers by default. A configured access policy requires the bearer header described
     below. Bearer values never belong in URLs. This document covers the current core
-    routes only; it does not claim a public network deployment.
+    routes only. See the separate local service contract for the candidate.
+externalDocs:
+  url: ./service-api.md
+  description: Workspace services and additional OpenAPI operations
 security:
   - bearerAuth: []
   - {}
@@ -138,20 +141,21 @@ paths:
   /api/v1/session:
     get:
       operationId: readTeamSession
-      summary: Recheck the active Team grant. Returns the current workspace and actor.
+      summary: Recheck the active Team workspace, actor and role.
       parameters:
         - $ref: '#/components/parameters/Workspace'
       responses:
         '200':
-          description: The active Team actor and workspace.
+          description: The current workspace and actor with the server-verified Team role.
           content:
             application/json:
               schema:
                 type: object
-                required: [workspace, actor]
+                required: [workspace, actor, role]
                 properties:
                   workspace: { type: string }
                   actor: { type: string }
+                  role: { type: string, enum: [admin, analyst, approver, viewer] }
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -441,6 +445,14 @@ paths:
           description: Fetch-compatible alternative to `Last-Event-ID`; not an access token.
           schema:
             $ref: '#/components/schemas/LiveCursor'
+        - name: service
+          in: query
+          description: Select a single retained frame together with event, without a resume cursor.
+          schema: { type: string }
+        - name: event
+          in: query
+          description: Full event ID for this service. A replay cannot confirm original live receipt.
+          schema: { type: string }
       responses:
         '200':
           description: Bounded, resumable event stream with heartbeat comments.
@@ -570,6 +582,237 @@ paths:
           $ref: '#/components/responses/Conflict'
         '503':
           $ref: '#/components/responses/Unavailable'
+  /api/v1/rule-impact:
+    get:
+      operationId: listRuleImpact
+      summary: Read the most recent checks in this workspace.
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+      responses:
+        '200':
+          description: Scoped result
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ImpactSummary' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '408':
+          $ref: '#/components/responses/Timeout'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    post:
+      operationId: checkRuleImpact
+      summary: Check a draft and its saved tests without applying it.
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ImpactInput'
+      responses:
+        '200':
+          description: Scoped result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImpactCheck'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '408':
+          $ref: '#/components/responses/Timeout'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/ComparisonBusy'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '507':
+          $ref: '#/components/responses/StorageFull'
+  /api/v1/rule-impact/monitors:
+    get:
+      operationId: listRuleMonitors
+      summary: List the observation filters and retained future matches.
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+      responses:
+        '200':
+          description: Scoped result
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ImpactMonitor' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '408':
+          $ref: '#/components/responses/Timeout'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/rule-impact/{impact}:
+    get:
+      operationId: readRuleImpact
+      summary: Read an archived comparison with versions and explanations.
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+        - $ref: '#/components/parameters/ImpactID'
+      responses:
+        '200':
+          description: Scoped result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImpactCheck'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '408':
+          $ref: '#/components/responses/Timeout'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /api/v1/rule-impact/{impact}/submit:
+    post:
+      operationId: submitRuleImpact
+      summary: Submit a passing Team comparison for independent review.
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+        - $ref: '#/components/parameters/ImpactID'
+        - $ref: '#/components/parameters/ImpactConfirmation'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ImpactDecision'
+      responses:
+        '200':
+          description: Scoped result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImpactSummary'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '408':
+          $ref: '#/components/responses/Timeout'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '507':
+          $ref: '#/components/responses/StorageFull'
+  /api/v1/rule-impact/{impact}/reject:
+    post:
+      operationId: rejectRuleImpact
+      summary: Reject the pending comparison as an independent Team approver.
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+        - $ref: '#/components/parameters/ImpactID'
+        - $ref: '#/components/parameters/ImpactConfirmation'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ImpactDecision'
+      responses:
+        '200':
+          description: Scoped result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImpactSummary'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '408':
+          $ref: '#/components/responses/Timeout'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '507':
+          $ref: '#/components/responses/StorageFull'
+  /api/v1/rule-impact/{impact}/activate:
+    post:
+      operationId: activateRuleImpact
+      summary: Confirm the checked Lite action or approve a pending Team filter.
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+        - $ref: '#/components/parameters/ImpactID'
+        - $ref: '#/components/parameters/ImpactConfirmation'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ImpactDecision'
+      responses:
+        '200':
+          description: Scoped result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImpactSummary'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '408':
+          $ref: '#/components/responses/Timeout'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '507':
+          $ref: '#/components/responses/StorageFull'
   /api/v1/tests:
     post:
       operationId: saveRegressionTest
@@ -662,7 +905,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/BundleData'
+                $ref: '#/components/schemas/BundlePreview'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -830,6 +1073,17 @@ components:
         type: string
         minLength: 1
         maxLength: 512
+    ImpactID:
+      name: impact
+      in: path
+      required: true
+      schema: { type: string, pattern: '^[a-f0-9]{24}$' }
+    ImpactConfirmation:
+      name: If-Match
+      in: header
+      required: true
+      description: Exactly one unquoted confirmation value from the stored check.
+      schema: { type: string, pattern: '^[a-f0-9]{64}$' }
     CaseID:
       name: id
       in: path
@@ -938,6 +1192,11 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
     Unavailable:
       description: Required Team store or explicitly configured local provider is unavailable.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    ComparisonBusy:
+      description: Another comparison is running in this store. Retry when it finishes.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -1299,11 +1558,256 @@ components:
       additionalProperties: true
       required: [base, candidate, removed, retained, added]
       properties:
-        base: { type: object, additionalProperties: true }
-        candidate: { type: object, additionalProperties: true }
+        base_rule: { type: string, description: Rule captured by the original case. }
+        base: { $ref: '#/components/schemas/RuleEvaluation' }
+        candidate: { $ref: '#/components/schemas/RuleEvaluation' }
         removed: { type: array, items: { type: string } }
         retained: { type: array, items: { type: string } }
         added: { type: array, items: { type: string } }
+    RuleEvaluation:
+      type: object
+      properties:
+        matches: { type: [array, 'null'], items: { type: string } }
+        digest: { type: string }
+        engine: { type: string }
+        mapping: { type: string }
+        snapshot: { type: string }
+        at: { type: string }
+        traces:
+          type: object
+          additionalProperties:
+            type: object
+            properties:
+              match: { type: boolean }
+              reason: { type: string }
+              predicates:
+                type: [array, 'null']
+                items:
+                  allOf:
+                    - $ref: '#/components/schemas/ImpactCondition'
+                    - type: object
+                      properties:
+                        actual: { type: string }
+                        non_string: { type: boolean }
+                        matched_index: { type: integer }
+    ImpactCondition:
+      type: object
+      required: [field, op, state, expected]
+      properties:
+        field: { type: string }
+        op: { type: string }
+        state: { type: string, enum: [missing, pass, fail] }
+        expected: { type: string }
+    ImpactInput:
+      type: object
+      additionalProperties: false
+      description: >-
+        Use test_id only for test scope. The UTC bounds are inclusive. Send a
+        maximum of 10,000 explicit labels across both lists. Stored tests still apply.
+      required: [case_id, scope, rule]
+      properties:
+        case_id: { type: string, minLength: 1, maxLength: 128 }
+        scope: { type: string, enum: [case, test, history] }
+        rule: { type: string, minLength: 1 }
+        test_id: { type: string, minLength: 1, maxLength: 64 }
+        from: { type: string, format: date-time }
+        to: { type: string, format: date-time }
+        positive: { type: array, uniqueItems: true, items: { type: string } }
+        negative: { type: array, uniqueItems: true, items: { type: string } }
+      if:
+        properties:
+          scope: { const: test }
+      then:
+        required: [test_id]
+      else:
+        not:
+          required: [test_id]
+    ImpactDecision:
+      type: object
+      additionalProperties: false
+      required: [confirm, input]
+      properties:
+        confirm: { const: true }
+        input: { $ref: '#/components/schemas/ImpactInput' }
+    ImpactSummary:
+      type: object
+      required:
+        [id, workspace, case_id, scope, author, role, checked_at, expires_at, status, action, stage]
+      properties:
+        id: { type: string, pattern: '^[a-f0-9]{24}$' }
+        workspace: { type: string }
+        case_id: { type: string }
+        service: { type: string }
+        environment: { type: string }
+        training: { type: boolean }
+        scope: { type: string, enum: [case, test, history] }
+        author: { type: string }
+        role: { type: string }
+        checked_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+        status: { type: string, enum: [pass, regression, insufficient_data] }
+        action: { type: string, enum: [copy, stream, monitor, submit, inspect] }
+        stage: { type: string, enum: [checked, pending, active, rejected, superseded] }
+        coverage:
+          type: string
+          description: Evidence policy version recorded by the original comparison. Older records may omit it.
+        needs_recheck:
+          type: boolean
+          description: An unused proposal was evaluated with an earlier or unknown evidence policy. The author must run a new comparison.
+        reviewer: { type: string }
+        decided_at: { type: string, format: date-time }
+        through: { type: integer, minimum: 0 }
+        destination: { type: string }
+    ImpactCheck:
+      allOf:
+        - $ref: '#/components/schemas/ImpactSummary'
+        - type: object
+          required:
+            [
+              input,
+              rule_id,
+              required_here,
+              active_rule,
+              active_version,
+              high_water,
+              case_version,
+              expectations_digest,
+              positive,
+              negative,
+              tests,
+              report,
+              confirmation,
+            ]
+          properties:
+            input: { $ref: '#/components/schemas/ImpactInput' }
+            rule_id: { type: string }
+            required_here:
+              type: boolean
+              description: At least one required ID belongs to the selected case. A different case cannot authorize this change on its own.
+            active_rule: { type: string }
+            active_version: { type: string }
+            high_water: { type: integer, minimum: 0 }
+            case_version: { type: integer, minimum: 0 }
+            expectations_digest: { type: string }
+            positive: { type: array, items: { type: string } }
+            negative: { type: array, items: { type: string } }
+            tests:
+              type: array
+              maxItems: 128
+              description: Each frozen test reports missed and unexpected IDs. Use the test run endpoint for its full match list.
+              items: { $ref: '#/components/schemas/ImpactFrozenTest' }
+            report: { $ref: '#/components/schemas/ImpactReport' }
+            confirmation:
+              type: string
+              description: Empty for inspection-only checks and when needs_recheck is true.
+    ImpactReport:
+      type: object
+      description: Event counts only. Incomplete reports are partial and cannot authorize changes.
+      required:
+        [
+          status,
+          snapshot,
+          base_digest,
+          candidate_digest,
+          engine,
+          mapping,
+          from,
+          to,
+          total,
+          base_matches,
+          candidate_matches,
+          retained,
+          removed,
+          added,
+          missed,
+          unexpected,
+          limitations,
+          changes,
+          buckets,
+        ]
+      properties:
+        status: { type: string, enum: [pass, regression, insufficient_data] }
+        snapshot: { type: string, pattern: '^[a-f0-9]{64}$' }
+        base_digest: { type: string, pattern: '^[a-f0-9]{64}$' }
+        candidate_digest: { type: string, pattern: '^[a-f0-9]{64}$' }
+        engine: { type: string }
+        mapping: { type: string }
+        from: { type: string }
+        to: { type: string }
+        total: { type: integer, minimum: 0, maximum: 100000 }
+        base_matches: { type: integer, minimum: 0 }
+        candidate_matches: { type: integer, minimum: 0 }
+        retained: { type: array, items: { type: string } }
+        removed: { type: array, items: { type: string } }
+        added: { type: array, items: { type: string } }
+        missed: { type: array, items: { type: string } }
+        unexpected: { type: array, items: { type: string } }
+        limitations: { type: array, items: { type: string } }
+        changes:
+          type: array
+          items: { $ref: '#/components/schemas/ImpactChange' }
+        buckets:
+          type: array
+          maxItems: 4096
+          items:
+            type: object
+            required: [service, hour, base, candidate]
+            properties:
+              service: { type: string }
+              hour: { type: string, format: date-time }
+              base: { type: integer, minimum: 0 }
+              candidate: { type: integer, minimum: 0 }
+    ImpactChange:
+      type: object
+      required: [id, kind, reason, before, after]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [added, removed, missed, unexpected] }
+        reason: { type: string }
+        before: { type: array, items: { $ref: '#/components/schemas/ImpactCondition' } }
+        after: { type: array, items: { $ref: '#/components/schemas/ImpactCondition' } }
+    ImpactFrozenTest:
+      type: object
+      description: Violations against this test's own immutable baseline. Counts are independent of the selected history. Earlier records can omit these details.
+      required: [id, matches, missed, unexpected, pass]
+      properties:
+        id: { type: string }
+        case_id: { type: string }
+        route:
+          {
+            type: string,
+            description: The single service route shared by all required observations when available.,
+          }
+        status: { type: string, enum: [pass, regression, insufficient_data] }
+        pass: { type: boolean }
+        required: { type: integer, minimum: 1 }
+        excluded: { type: integer, minimum: 0 }
+        snapshot: { type: string }
+        base_digest: { type: string }
+        matches: { type: array, items: { type: string }, maxItems: 0 }
+        missed: { type: array, items: { type: string } }
+        unexpected: { type: array, items: { type: string } }
+        limitations: { type: array, items: { type: string } }
+        changes:
+          type: array
+          items: { $ref: '#/components/schemas/ImpactChange' }
+    ImpactMonitor:
+      type: object
+      required:
+        [service, rule_id, revision, title, rule, digest, through, at, author, reviewer, matches, recent]
+      properties:
+        service: { type: string }
+        rule_id: { type: string }
+        revision: { type: string }
+        title: { type: string }
+        rule: { type: string }
+        digest: { type: string }
+        through: { type: integer, minimum: 0 }
+        at: { type: string, format: date-time }
+        author: { type: string }
+        reviewer: { type: string }
+        matches: { type: integer, minimum: 0 }
+        recent: { type: array, maxItems: 10, items: { type: string } }
     RegressionTestInput:
       type: object
       additionalProperties: false
@@ -1337,6 +1841,20 @@ components:
       required: [id]
       properties:
         id: { type: string }
+        mapping:
+          type: string
+          enum: [event-attrs/1, event-attrs/2]
+          default: event-attrs/2
+          description: The earlier mapping is limited to supported process and application authentication tests.
+    BundlePreview:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data: { type: string, description: One sanitized v2 JSON document for review. }
+        supports_rc3:
+          type: boolean
+          description: Included for explicit mapping requests. True if the same case can be exported for earlier RC3.
     BundleData:
       type: object
       additionalProperties: false

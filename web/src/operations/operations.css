@@ -270,6 +270,18 @@
   text-align: left;
   vertical-align: middle;
 }
+.ops-incidents table {
+  min-width: 512px;
+}
+.ops-incidents :is(th, td) {
+  padding-inline: 7px;
+}
+.ops-incidents td:last-child {
+  min-width: 7rem;
+}
+.ops-incidents .ops-text-button {
+  word-break: break-all;
+}
 .ops th {
   color: var(--muted);
   font-size: 13px;

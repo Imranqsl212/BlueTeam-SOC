@@ -10,13 +10,14 @@ import (
 
 	"bluesoc/internal/ingesttrace"
 	"bluesoc/internal/model"
+	"bluesoc/internal/serviceid"
 	"github.com/lib/pq"
 )
 
 const liveSource = "authenticated-endpoint"
 
 func liveBinding(ctx context.Context, tx *sql.Tx, w string) (bool, error) {
-	if !liveWorkspace.MatchString(w) {
+	if !journalWorkspace(w) {
 		return false, nil
 	}
 	var installed bool
@@ -39,7 +40,7 @@ func requireProjection(ctx context.Context, tx *sql.Tx, w string, live bool) err
 		}
 		return nil
 	}
-	if !liveWorkspace.MatchString(w) {
+	if !journalWorkspace(w) {
 		return ErrInvalid
 	}
 	var published bool
@@ -53,7 +54,11 @@ func requireProjection(ctx context.Context, tx *sql.Tx, w string, live bool) err
 // Cases originate in the projection, never in a request body. Local analyst
 // state must not become either evidence or the initial shared decision.
 func liveSnapshot(w string, c model.Case) ([]byte, error) {
-	if c.Workspace != w || c.Source != liveSource || !name.MatchString(c.ID) || len(c.EventIDs) == 0 || len(c.Alerts) == 0 {
+	source := liveSource
+	if serviceid.Workspace(w) {
+		source = serviceid.Source
+	}
+	if c.Workspace != w || c.Source != source || !name.MatchString(c.ID) || len(c.EventIDs) == 0 || len(c.Alerts) == 0 {
 		return nil, ErrInvalid
 	}
 	device, _, _ := strings.Cut(c.EventIDs[0], ":")
@@ -62,7 +67,7 @@ func liveSnapshot(w string, c model.Case) ([]byte, error) {
 	}
 	present := make(map[string]bool, len(c.EventIDs))
 	for _, id := range c.EventIDs {
-		if !strings.HasPrefix(id, device+":") || present[id] {
+		if !strings.HasPrefix(id, device+":") || present[id] || (source == serviceid.Source && !serviceid.Belongs(id, device)) {
 			return nil, ErrInvalid
 		}
 		present[id] = true
@@ -91,7 +96,7 @@ const liveDecisionVersions = `FROM bluesoc_team.decisions d LEFT JOIN LATERAL (
 // every shared decision must still refer to its latest recorded evidence.
 // A miss leaves the cursor untouched and requires full PublishLive validation.
 func AdvanceUnchangedLive(ctx context.Context, db *sql.DB, w string, from, to int64) (bool, error) {
-	if !liveWorkspace.MatchString(w) || from < 0 || from >= to {
+	if !journalWorkspace(w) || from < 0 || from >= to {
 		return false, ErrInvalid
 	}
 	conn, release, err := ingesttrace.Checkout(ctx, db, ingesttrace.AdvanceCheckout)
@@ -115,7 +120,7 @@ func AdvanceUnchangedLive(ctx context.Context, db *sql.DB, w string, from, to in
 // stale browser cannot save an old judgment against silently updated inputs.
 // Only changed snapshots are written. Retries at the same head must agree.
 func PublishLive(ctx context.Context, db *sql.DB, w string, position int64, cs []model.Case) error {
-	if !liveWorkspace.MatchString(w) || position < 0 {
+	if !journalWorkspace(w) || position < 0 {
 		return ErrInvalid
 	}
 	entries := make(map[string][]byte, len(cs))
@@ -240,7 +245,7 @@ func LiveEvidence(ctx context.Context, db *sql.DB, actor, w, id string, version 
 		if _, err := grant(ctx, tx, actor, w); err != nil {
 			return result{}, err
 		}
-		if !liveWorkspace.MatchString(w) || !name.MatchString(id) || version < 0 {
+		if !journalWorkspace(w) || !name.MatchString(id) || version < 0 {
 			return result{}, ErrInvalid
 		}
 		if version == 0 {

@@ -12,6 +12,8 @@ Blue SOC is one Go application with an embedded React client. Lite and Team use 
 | File readers | Strict source-specific decoding into one normalized event contract | Server-owned source checkpoint in the same SQLite transaction as accepted events |
 | Detection engine | Explicit Sigma subset, trace, grouping, immutable preview, and saved regression expectations | Rule copies, alerts, frozen snapshots, and test labels |
 | Team store | Workspace roles, case decisions/history, access journal, retention receipts, reconciliation | PostgreSQL schema v2 |
+| [Services](service-api.md) | Register scoped readers, correlate application and proxy requests, review incidents and save HTTP regressions | Dedicated service workspaces in Lite or the paired Team stores |
+| [Blue Inbox](service-inbox.md) | Receive local notifications when the browser is closed | Separate recipient journal with delivery and acknowledgement records |
 | Optional local model | Selects among bounded server-provided categories; server verifies citations | Local audit and usage metadata; no provider secret in evidence |
 | Provider catalog/router core | Offline catalog snapshots and deterministic privacy/capability/budget route decisions | In-memory router budget; catalog snapshot store supplied by the caller |
 
@@ -30,6 +32,7 @@ Historical queries and live delivery share the committed SQLite event rows. The 
 - Lite binds IPv4 loopback, embeds assets, and keeps one portable SQLite database. Optional bearer-token roles are suitable for controlled local exercises, not a public listener.
 - Team adds PostgreSQL roles, shared decisions/history, audit, retention, and reconciliation while evidence remains pinned in SQLite. Current launchers use a private Unix socket with TCP disabled.
 - [Fleet](endpoint-install.md) adds an opt-in TLS receiver. Lite stores accepted events locally. In Team Fleet, one writer projects a PostgreSQL event journal into SQLite on the same trusted host. Enrolled devices use mutual TLS. The management console stays on loopback.
+- Lite can hold an existing investigation and a separate Services workspace in one database. Each keeps its own evidence, cases and rules. Opening a [portable case](../internal/bundle/README.md) creates a review workspace without activating readers or sending notifications. [Team Services](team-services.md) uses an isolated deployment with its own recovery procedure.
 
 ## Extension boundaries
 

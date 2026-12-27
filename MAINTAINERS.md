@@ -1,6 +1,6 @@
 # Maintainer guide
 
-The GitHub repository belongs to [Imranqsl212](https://github.com/Imranqsl212). The owner must confirm the initial maintainer list and a monitored private channel before publishing the source. See [how to report a security concern](SECURITY.md#reporting-a-concern).
+The GitHub repository belongs to [Imranqsl212](https://github.com/Imranqsl212). The owner coordinates reviews and releases. No response deadline is promised. See [how to report a security concern](SECURITY.md#reporting-a-concern).
 
 ## Responsibilities
 

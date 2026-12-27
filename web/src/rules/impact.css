@@ -1,0 +1,450 @@
+.impact-panel,
+.impact-history {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  border-radius: 10px;
+  margin: 0 0 20px;
+  padding: clamp(12px, 1.6vw, 20px);
+  font-size: 13px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.impact-history {
+  margin-top: 16px;
+}
+:is(.impact-panel, .impact-history, .impact-monitors) :is(button, input, select) {
+  min-width: 0;
+  max-width: 100%;
+  font: inherit;
+}
+:is(.impact-panel, .impact-history, .impact-monitors)
+  :is(button, input, select, summary, .impact-question, .impact-evidence):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  scroll-margin-block: 10px;
+}
+.impact-event-list button.impact-event:focus-visible {
+  scroll-margin-block: 48px;
+}
+:is(.impact-panel, .impact-history, .impact-monitors) summary {
+  padding: 9px 0;
+  cursor: pointer;
+  color: var(--text);
+  font-weight: 500;
+}
+:is(.impact-panel, .impact-history, .impact-monitors) :is(pre, code) {
+  font: 12px/1.55 var(--mono);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+:is(.impact-panel, .impact-history, .impact-monitors) pre {
+  background: var(--bg);
+  padding: 12px;
+  border-radius: 6px;
+  max-height: 300px;
+  overflow: auto;
+}
+:is(.impact-panel, .impact-history, .impact-monitors) :is(p, small) {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.45;
+  margin: 8px 0;
+}
+.impact-line,
+.impact-line h2,
+.impact-title,
+.impact-controls,
+.impact-test,
+.impact-blocked,
+.impact-actions,
+.impact-confirmed {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.impact-line {
+  justify-content: space-between;
+}
+.impact-line h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.impact-line h2 svg {
+  color: var(--accent);
+}
+.impact-readonly,
+.impact-test,
+.impact-window > span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.impact-controls {
+  margin-top: 12px;
+}
+.impact-controls select {
+  flex: 1 1 150px;
+}
+.impact-controls button {
+  flex: 0 1 auto;
+  min-height: 36px;
+}
+.impact-test {
+  margin-top: 10px;
+}
+.impact-window {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(192px, 100%), 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+.impact-window label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.impact-window label input {
+  width: 100%;
+  background: var(--bg);
+  padding: 7px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  color: var(--text);
+}
+.impact-window > :is(span, button) {
+  grid-column: 1/-1;
+  justify-self: start;
+}
+.impact-result {
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.impact-title {
+  font-size: 15px;
+  color: var(--accent);
+}
+.impact-result > .impact-title > strong {
+  color: inherit;
+}
+.impact-title span {
+  color: var(--muted);
+  font-size: 12px;
+  margin-left: auto;
+}
+[data-status='regression'] > .impact-title,
+.impact-result .impact-critical,
+.impact-panel .impact-fail,
+.impact-history .impact-fail {
+  color: var(--danger);
+}
+.impact-row[data-recheck='true'] strong,
+[data-recheck='true'] > .impact-title,
+[data-status='insufficient_data'] > .impact-title {
+  color: var(--warn);
+}
+.impact-counts {
+  display: grid;
+  grid-template-columns: 1.4fr repeat(3, 1fr);
+  gap: 10px;
+  margin: 14px 0;
+  padding: 12px;
+  border-radius: 7px;
+  background: var(--bg);
+}
+.impact-counts b,
+.impact-counts span {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font: 600 18px var(--mono);
+  flex-wrap: wrap;
+}
+.impact-counts span {
+  color: var(--muted);
+  line-height: 1.4;
+  font-family: inherit;
+  font-weight: 400;
+  font-size: 12px;
+  margin-top: 5px;
+}
+.impact-critical,
+.impact-evidence,
+.impact-review {
+  color: var(--text);
+  background: var(--bg);
+  border-left: 3px solid var(--accent);
+  padding: 12px;
+  margin: 12px 0;
+  border-radius: 5px;
+}
+.impact-critical {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 7%, var(--panel));
+}
+[data-recheck='true'] > .impact-review {
+  border-left-color: var(--warn);
+}
+.impact-review h3 {
+  font-size: 14px;
+  margin: 0;
+}
+.impact-review pre {
+  background: var(--panel);
+}
+.impact-reasons {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.impact-event-list > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  color: var(--text);
+  margin-top: 8px;
+}
+.impact-event-list .impact-event {
+  padding: 5px 9px;
+  min-height: 30px;
+  color: var(--accent);
+  background: var(--panel);
+}
+.impact-blocked svg,
+.impact-event-list .impact-event svg {
+  flex-shrink: 0;
+}
+.impact-panel .impact-blocked,
+.impact-history .impact-blocked {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  color: var(--warn);
+  margin: 12px 0;
+}
+.impact-actions,
+.impact-confirmed {
+  margin: 12px 0;
+}
+.impact-actions .impact-confirm {
+  margin-right: 8px;
+}
+.impact-confirmed {
+  color: var(--accent);
+}
+.impact-saved {
+  margin: 14px 0;
+}
+.impact-saved h3 {
+  font-size: 13px;
+  margin: 0;
+}
+.impact-saved .impact-saved-result {
+  border-top: 1px solid var(--line);
+}
+.impact-test-name {
+  display: inline-flex;
+  vertical-align: middle;
+  width: calc(100% - 24px);
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px 12px;
+}
+.impact-saved .impact-test-name strong {
+  color: var(--muted);
+  font-size: 12px;
+}
+.impact-saved [data-verdict='pass'] .impact-test-name strong {
+  color: var(--accent);
+}
+.impact-saved [data-verdict='insufficient_data'] .impact-test-name strong {
+  color: var(--warn);
+}
+.impact-saved [data-verdict='regression'] .impact-test-name strong,
+.impact-saved :is(.impact-missed, .impact-unexpected) > strong {
+  color: var(--danger);
+}
+.impact-saved :is(.impact-missed, .impact-unexpected) {
+  margin: 10px 0;
+}
+.impact-scope {
+  flex-basis: 100%;
+  padding: 10px 12px;
+  background: var(--bg);
+  border-left: 3px solid var(--warn);
+  border-radius: 5px;
+}
+.impact-actions .impact-scope p {
+  margin: 4px 0 0;
+}
+.impact-details {
+  border-top: 1px solid var(--line);
+  margin-top: 4px;
+}
+.impact-details:only-child {
+  margin-top: 10px;
+}
+.impact-details table {
+  border-collapse: collapse;
+  width: 100%;
+  text-align: left;
+  font-size: 12px;
+}
+.impact-details :is(td, th) {
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.impact-details td:nth-child(n + 3) {
+  font-family: var(--mono);
+}
+.impact-result dl,
+.impact-evidence dl {
+  margin: 10px 0;
+}
+.impact-result dl div,
+.impact-evidence dl div {
+  display: grid;
+  grid-template-columns: minmax(80px, 26%) minmax(0, 1fr);
+  gap: 8px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line);
+}
+.impact-result :is(dt, dd),
+.impact-evidence :is(dt, dd) {
+  font-size: 12px;
+  margin: 0;
+}
+.impact-result dt,
+.impact-evidence dt {
+  color: var(--muted);
+}
+.impact-log-link a {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  padding: 7px 0;
+  color: var(--accent);
+}
+.impact-log-link a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.impact-archive {
+  margin-top: 10px;
+}
+.impact-archive > div {
+  border-top: 1px solid var(--line);
+}
+.impact-finder {
+  display: flex;
+  align-items: end;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+.impact-finder label {
+  display: grid;
+  gap: 5px;
+  color: var(--muted);
+  max-width: 100%;
+}
+.impact-history .impact-finder input {
+  width: 30ch;
+  min-height: 36px;
+  font-family: var(--mono);
+}
+.impact-check-id code {
+  user-select: all;
+  color: var(--text);
+}
+.impact-saved .impact-test-name .impact-origin {
+  color: var(--muted);
+  font-size: 12px;
+  margin-right: auto;
+}
+.impact-archive .impact-row {
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto 1.4fr 1fr;
+  gap: 10px;
+  text-align: left;
+  padding: 10px 4px;
+  background: transparent;
+  width: 100%;
+  border: 0;
+}
+.impact-row[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.impact-row:hover,
+.impact-row[aria-expanded='true'] {
+  background: var(--raised);
+}
+.impact-archive small {
+  display: block;
+  margin: 4px 0 0;
+  font-size: 12px;
+}
+.impact-archive .impact-result {
+  padding: 12px;
+  margin: 0 0 12px;
+  background: var(--panel);
+}
+.impact-archive [data-status='insufficient_data'] strong {
+  color: var(--warn);
+}
+.impact-archive [data-status='regression'] strong {
+  color: var(--danger);
+}
+.svc-daily-review > .impact-monitor-error,
+.svc-daily-review > .impact-monitors {
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.impact-monitors {
+  margin-block: 10px;
+  padding: 10px 12px;
+  background: var(--bg);
+  border-radius: 6px;
+}
+.impact-monitors h3 {
+  font-size: 13px;
+  margin: 0;
+}
+.saved-test .impact-panel {
+  margin: 14px 0 0;
+}
+@media (max-width: 1000px) {
+  .impact-counts {
+    grid-template-columns: 1fr 1fr;
+  }
+  .impact-title span {
+    margin-left: 0;
+  }
+}
+@media (max-width: 540px) {
+  .impact-window {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .impact-controls > * {
+    width: 100%;
+  }
+  .impact-archive .impact-row {
+    gap: 5px;
+  }
+  .impact-archive .impact-result {
+    padding: 10px 0;
+  }
+  .impact-counts b {
+    font-size: 16px;
+  }
+}

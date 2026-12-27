@@ -1,0 +1,16 @@
+[Unit]
+Description=Blue SOC Lite for one approved site
+StartLimitIntervalSec=120
+StartLimitBurst=3
+
+[Service]
+Type=simple
+UMask=0077
+NoNewPrivileges=true
+ExecStart=%h/bluesoc-vps/bluesoc-vps run %h/bluesoc-data --approve REPLACE_AFTER_REVIEW
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=40
+
+[Install]
+WantedBy=default.target

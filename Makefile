@@ -37,6 +37,24 @@ team: build
 	node ops/team/demo.mjs
 team-fleet: build
 	node ops/team/demo.mjs --fleet
+.PHONY: team-services-model verify-team-services-model
+.PHONY: team-services team-services-stop team-services-checkpoint team-services-tools verify-team-services
+team-services-tools:
+	go build -trimpath -o bin/blue-inbox ./cmd/blue-inbox
+team-services: build team-services-tools
+	node ops/team/demo.mjs --services
+team-services-model: export OLLAMA_ORIGIN := $(OLLAMA_ORIGIN)
+team-services-model: build team-services-tools
+	node ops/team/demo.mjs --services-model
+verify-team-services-model: build team-services-tools
+	@test -S .work/fleet-inference/model.sock || (echo 'Start the private model in this checkout. See docs/team-services-operations.md' && exit 1)
+	BLUESOC_TEST_OLLAMA=http://127.0.0.1:18434 BLUESOC_TEST_MODEL=qwen2.5-coder:1.5b node --test tests/teamdemo/services-model.mjs
+team-services-stop:
+	@node ops/team/demo.mjs --services-stop
+team-services-checkpoint:
+	@node ops/team/demo.mjs --services-checkpoint
+verify-team-services: build team-services-tools
+	node --test --test-concurrency=1 ops/team/services.test.mjs tests/teamdemo/services.test.mjs tests/teamdemo/services-owner.mjs tests/teamdemo/services-handoff.mjs tests/teamdemo/services-api.mjs tests/teamdemo/services-edge.mjs
 verify-team-fleet: fleet-lab-build
 	node tests/browser/team-fleet.mjs
 .PHONY: verify-fleet-recovery
@@ -62,12 +80,25 @@ test: web
 	node --test web/src/*.test.mjs web/src/*/*.test.mjs
 	node --test ops/local/fixture-model.test.mjs tests/fleetlab/*.test.mjs
 	node --test tests/community/*.test.mjs
+	node --test tests/protection/*.test.mjs tests/serviceinput/*.test.mjs
 package: build
 	node ops/local/package.mjs
+.PHONY: package-offline
+package-offline: build
+	node ops/install/offline.mjs
 release-check:
 	go run ./cmd/release-check -file docs/release-gates.json -root . -max-age 168h
 release-test:
 	python3 -I -B tests/windows/test_package.py
+	python3 -I -B tests/serviceinput/test_package.py
+	python3 -I -B tests/servicevps/test_vps_package.py
+	python3 -I -B tests/ruleskit/test_package.py
+	python3 -I -B tests/ruleskit/test_trial.py
+	python3 -I -B tests/ruleskit/test_assembly.py
+	python3 -I -B tests/ruleskit/test_delivery.py
+	node --test tests/rules/guide-content.test.mjs tests/rules/offline-guide.test.mjs
+	python3 -I -B tests/protection/test_kit.py
+	python3 -I -B ops/protection/gateway/linux/test_kit.py
 	python3 -I -B ops/agent/test_archive.py
 	python3 -I -B ops/agent/test_verify_linux.py
 	node --test ops/local/candidate-sbom.test.mjs ops/local/package.test.mjs ops/local/release-preview.test.mjs ops/local/sbom.test.mjs tests/release/release-check.mjs tests/release/public-docs.mjs tests/release/sbom.mjs
@@ -94,7 +125,7 @@ verify: doctor test $(if $(filter 1,$(CORE_ONLY)),build,package)
 	@test -z "$$(gofmt -l *.go cmd internal tests ops docs/contributing)" || (gofmt -l *.go cmd internal tests ops docs/contributing && exit 1)
 	go mod verify
 	go vet ./...
-	node_modules/.bin/prettier --check web/src web/index.html tsconfig.json ops/local/*.mjs ops/team/*.mjs tests/browser/*.mjs tests/release/*.mjs tests/teamdemo/*.mjs docs/openapi.yaml docs/support-matrix.json
+	node_modules/.bin/prettier --check web/src web/index.html tsconfig.json ops/local/*.mjs ops/team/*.mjs tests/browser/*.mjs tests/release/*.mjs tests/teamdemo/*.mjs docs/openapi.yaml docs/openapi-services.yaml docs/support-matrix.json
 	npm run typecheck
 ifneq ($(CORE_ONLY),1)
 	$(MAKE) release-test
@@ -108,6 +139,15 @@ ifneq ($(CORE_ONLY),1)
 endif
 	npm run browser
 	node tests/browser/static-demo.mjs
+	node tests/browser/services.mjs
+	node tests/rules/check.mjs bin/bluesoc
+	node --test tests/rules/ci.test.mjs
+	node tests/browser/impact.mjs
+	node tests/browser/daily-service.mjs
+	node tests/browser/daily-delivery.mjs
+	node tests/browser/impact-owner.mjs
+	node tests/browser/impact-routes.mjs
+	@case "$$(uname -s)" in Darwin|Linux) node tests/serviceinput/verify-exports.mjs bin/bluesoc && node tests/serviceinput/verify-pair.mjs bin/bluesoc ;; *) echo 'SKIP optional POSIX export and pairing CLI checks' ;; esac
 verify-team:
 	sh ops/team/check.sh
 verify-profiles: build
@@ -155,3 +195,38 @@ team-load-soak:
 team-load-devices:
 	@test "$(DEVICES)" = 100 || test "$(DEVICES)" = 1000 || test "$(DEVICES)" = 10000 || (echo 'Set DEVICES to 100, 1000 or 10000'; exit 1)
 	BLUE_SOC_TEAMLOAD_ALLOW="$(DEVICES)" go run -tags capacity ./tests/teamload -devices="$(DEVICES)" -execute
+
+.PHONY: protection-build protection-lab protection-lab-stop verify-protection verify-protection-full verify-protection-node verify-protection-mixed verify-protection-decisions
+.PHONY: verify-protection-file verify-protection-readiness verify-protection-retry verify-protection-withdraw verify-protection-volume verify-protection-edge-volume protection-film
+protection-build: web
+	sh ops/protection/build.sh
+protection-lab: protection-build
+	@node ops/protection/lab.mjs $(if $(filter 1,$(TEAM)),team,lite)
+protection-lab-stop:
+	@node ops/protection/lab.mjs stop
+protection-film: protection-build
+	node tests/protection/record.mjs
+verify-protection: protection-build
+	node tests/protection/verify.mjs
+verify-protection-full: protection-build
+	node tests/protection/verify.mjs --full
+verify-protection-node:
+	@test -n "$$ARCHIVE" && test -n "$$SHA256" && test -n "$$PREVIOUS_SETUP" && test -n "$$PREVIOUS_SHA256" && test -n "$$ZIG" || (echo 'See docs/service-input-build.md for the Linux node kit, earlier setup and local Zig toolchain.' && exit 1)
+	python3 -I -B tests/serviceinput/verify-agent.py "$$ARCHIVE" "$$SHA256" --previous-setup "$$PREVIOUS_SETUP" --previous-sha256 "$$PREVIOUS_SHA256" --zig "$$ZIG" $(if $(filter 1,$(TRANSLATED)),--allow-translation)
+verify-protection-mixed: protection-build
+	node tests/protection/mixed.mjs
+verify-protection-decisions: protection-build
+	node tests/protection/decisions.mjs
+verify-protection-retry: protection-build
+	node tests/protection/notify-retry.mjs
+verify-protection-withdraw: protection-build
+	node tests/protection/withdraw.mjs
+verify-protection-file: web
+	go test -p 1 -count=1 -tags=servicebrowser -run '^TestServiceFileBrowser$$' -v ./internal/app
+verify-protection-readiness: protection-build
+	node tests/protection/readiness.mjs
+verify-protection-edge-volume:
+	GOMAXPROCS=1 go test -p 1 -count=1 -tags=servicevolume -timeout=5m -run '^TestServiceEdgeVolumeAtRowLimit$$' -v ./internal/app
+
+verify-protection-volume:
+	go test -p 1 -count=1 -tags=servicevolume -run '^TestServiceVolumeAtRowLimit$$' -v ./internal/app

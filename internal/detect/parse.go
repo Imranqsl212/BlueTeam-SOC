@@ -45,7 +45,7 @@ func eventKind(category string) string {
 		return "file_create"
 	case "process_observed", "network_connection", "network_alert", "dns_query", "login",
 		"file_create", "file_integrity_observation", "file_integrity_change", "file_integrity_error",
-		"service_change", "security_event", "cloud_management":
+		"service_change", "security_event", "cloud_management", "http_request":
 		return category
 	default:
 		return ""

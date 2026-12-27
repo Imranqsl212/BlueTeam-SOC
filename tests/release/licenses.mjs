@@ -202,6 +202,8 @@ function requireNoticeVersions(notice, dependencies, npmLock) {
 // Review these rendered notices when the target toolchain changes. Their
 // presence alone cannot establish which objects an individual binary links.
 const runtimeNotices = new Map([
+  ['MinGW-w64', '8cf9580e38caf10bef699107591f9790b1642fc999f55d8f6a1602132b48a751'],
+  ['Zig', '5c537d6853e005298a285d508cff9ac7192cea23576c840d485b2b586a7ff177'],
   ['Rust standard library', '4d8071ebad555af60f972290396fbfffe450b3a7b5f37d1f088e06234f5f69ee'],
   ['musl libc', 'f9bc4423732350eb0b3f7ed7e91d530298476f8fec0c6c427a1c04ade22655af'],
   ['LLVM libunwind', 'b5efebcaca80879234098e52d1725e6d9eb8fb96a19fce625d39184b705f7b6d'],

@@ -12,6 +12,7 @@ import {
   outputPath,
   publicExport,
   validateContent,
+  validateRuleSamples,
   verifyArchive,
   writeNew,
 } from './public-export.mjs'
@@ -60,6 +61,114 @@ test('the projection accounts for every tracked entry and retains notices', () =
     /private_or_generated_path/,
   )
   assert.throws(() => classify('docs/brand/other.svg'), /unapproved_member_type/)
+})
+
+test('only reviewed service guides, launchers and synthetic samples enter the projection', () => {
+  const { files } = inventory()
+  for (const kind of ['app', 'cloudflare', 'cloudtrail', 'docker', 'linux', 'nginx']) {
+    const sample = 'internal/serviceinput/testdata/' + kind + '.jsonl'
+    assert.equal(classify(sample), 'fixture')
+    assert.ok(files.has(sample))
+  }
+  for (const path of [
+    'docs/private-install.md',
+    'docs/private-install.ru.md',
+    'docs/service-inbox.ru.md',
+    'ops/service-inbox/blue-inbox.service',
+    'ops/ci/services-native.yml',
+    'ops/protection/blue-lab',
+    'tests/protection/tour.css',
+    'tests/serviceinbox/verify-linux.py',
+  ]) {
+    assert.equal(classify(path), 'source')
+    assert.ok(files.has(path))
+  }
+  for (const path of [
+    'docs/private-install-backup.md',
+    'docs/private-install.notes.ru.md',
+    'internal/serviceinput/testdata/other.jsonl',
+    'internal/serviceinput/testdata/nginx.jsonl.bak',
+    'ops/ci/other.yml',
+    'ops/service-inbox/other.service',
+    'ops/protection/other-lab',
+    'tests/protection/other.css',
+    'tests/serviceinbox/other.py',
+  ])
+    assert.throws(() => classify(path), /private_or_generated_path|unapproved_member_type/)
+
+  const privatePath = Buffer.from(['', 'home', 'OMIT'].join('/'))
+  for (const path of ['docs/private-install.md', 'internal/serviceinput/input_test.go'])
+    assert.throws(() => validateContent(path, privatePath), /private_home_in_public_content/)
+})
+
+test('rule guides and delivery tests use exact reviewed paths and retain content checks', () => {
+  const { files } = inventory()
+  const paths = [
+    'docs/daily-service.ru.md',
+    'docs/local-trial.ru.md',
+    'docs/one-site-folder.ru.md',
+    'docs/rule-impact.ru.md',
+    'tests/ruleskit/test_assembly.py',
+    'tests/ruleskit/test_delivery.py',
+    'tests/ruleskit/test_package.py',
+    'tests/ruleskit/test_trial.py',
+  ]
+  for (const path of paths) {
+    assert.ok(files.has(path), path)
+    assert.equal(classify(path), 'source')
+    assert.throws(() => validateContent(path, Buffer.from([0])), /binary_content/)
+    const lookalike = path.replace(/(\.ru\.md|\.py)$/, '-copy$1')
+    assert.throws(() => classify(lookalike), /unapproved_member_type/)
+  }
+  for (const path of [
+    'ops/rules-kit/offline-guide.css',
+    'ops/rules-kit/offline-guide.mjs',
+    'ops/rules-kit/guide-content.mjs',
+    'tests/rules/guide-content.test.mjs',
+    'tests/rules/offline-guide.test.mjs',
+  ]) {
+    assert.equal(classify(path), 'source')
+    assert.throws(() => validateContent(path, Buffer.from([0])), /binary_content/)
+  }
+  for (const path of [
+    'docs/other.ru.md',
+    'docs/one-site-folder.notes.ru.md',
+    'ops/rules-kit/offline-guide-copy.css',
+    'ops/rules-kit/nested/offline-guide.css',
+    'tests/rules/offline-guide.css',
+    'tests/ruleskit/nested/test_trial.py',
+    'tests/rules/test_package.py',
+    'tests/ruleskit/test_assembly.py.bak',
+  ])
+    assert.throws(() => classify(path), /unapproved_member_type/)
+})
+
+test('only the two pinned synthetic rule suites can supply embedded event data', () => {
+  const { files } = inventory()
+  const samples = ['tests/rules/checkout.yaml', 'tests/rules/third-export.yaml'].map((path) => {
+    assert.equal(classify(path), 'fixture')
+    assert.ok(files.has(path))
+    return path + ' ' + files.get(path).id
+  })
+  validateRuleSamples([...samples].reverse())
+  for (const changed of [
+    samples.slice(1),
+    [...samples, samples[0]],
+    [samples[0], samples[0]],
+    [samples[0].replace(/ [a-f0-9]+$/, ' ' + 'a'.repeat(40)), samples[1]],
+    [samples[0].replace('checkout', 'storefront'), samples[1]],
+  ])
+    assert.throws(() => validateRuleSamples(changed), /review_rule_fixture_changes/)
+  for (const path of [
+    'tests/rules/checkout-copy.yaml',
+    'tests/rules/third-export.yml',
+    'tests/rules/checkout.yaml.bak',
+    'tests/rules/Checkout.yaml',
+    'tests/rules/local/checkout.yaml',
+    'tests/ruleskit/third-export.yaml',
+  ])
+    assert.throws(() => classify(path), /unapproved_member_type/)
+  assert.equal(classify('tests/capacity/profiles.yaml'), 'source')
 })
 
 test('private paths, unknown blobs and key markers are blocked without echoing content', () => {

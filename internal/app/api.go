@@ -85,10 +85,13 @@ func (s *Store) state(tx *sql.Tx, w string, ctx context.Context) (any, error) {
 	}
 	cs = active
 	result := obj{"fleet_workspace": fleetWorkspace, "profile": profile, "actor": actor, "local_model": s.modelName(w, role), "active_digest": r.Digest, "can_create": access.MayCreate(ctx), "role": role, "minutes": minutes, "workspace": w, "workspaces": spaces, "source": src, "cases": cs, "count": n, "title": r.Title, "rule_a": a, "rule_b": b, "tests": tests, "summary": json.RawMessage(raw)}
+	if strings.HasPrefix(w, "svc-") {
+		result["gateway_rule"] = serviceAPIRuleA
+	}
 	if len(superseded) != 0 {
 		result["superseded_cases"] = superseded
 	}
-	if s.liveWorkspace == w && s.teamDB != nil {
+	if (s.liveWorkspace == w || s.serviceTeamSpace(w)) && s.teamDB != nil {
 		result["team_live"] = true
 	}
 	if f, err := latestFileRule(tx, w); err != nil {
@@ -129,7 +132,7 @@ func needsDisclosureReauthorization(r *http.Request) bool {
 	}
 	path := strings.TrimPrefix(r.URL.Path, "/api/v1/")
 	switch path {
-	case "fleet/grants", "preview", "questions", "questions/model", "bundles/preview", "bundles/inspect", "analyst/run":
+	case "rule-impact", "fleet/grants", "preview", "questions", "questions/model", "bundles/preview", "bundles/inspect", "analyst/run":
 		return true
 	case "assist":
 		data, err := io.ReadAll(io.LimitReader(r.Body, 8193))
@@ -141,7 +144,10 @@ func needsDisclosureReauthorization(r *http.Request) bool {
 		return parseAssist(data, &request) == nil && request.Op == "inspect"
 	}
 	parts := strings.Split(path, "/")
-	return len(parts) == 3 && parts[0] == "tests" && parts[2] == "run"
+	return len(parts) == 3 && parts[0] == "tests" && parts[2] == "run" ||
+		len(parts) == 4 && parts[0] == "services" && parts[3] == "preview" &&
+			(parts[2] == "routes" || parts[2] == "rules" || parts[2] == "storage" || parts[2] == "notifications") ||
+		len(parts) == 5 && parts[0] == "services" && parts[2] == "cases" && parts[4] == "analysis"
 }
 
 func patch(tx *sql.Tx, w, id string, r *http.Request) (any, error) {
@@ -188,6 +194,9 @@ func patch(tx *sql.Tx, w, id string, r *http.Request) (any, error) {
 		return nil, err
 	}
 	_, err = tx.Exec("UPDATE incidents SET version=?, data=? WHERE w=? AND id=? AND version=?", c.Version, encode(c), w, id, req.Version)
+	if err == nil {
+		err = recordServiceEdit(r.Context(), tx, w, id, c.Version, req.Owner, req.Disposition, req.Note)
+	}
 	return c, err
 }
 func (s *Store) dispatch(tx *sql.Tx, r *http.Request, w string) (any, error) {
@@ -446,7 +455,7 @@ func (s *Store) Handler(host string, static http.Handler) http.Handler {
 			return
 		}
 		timeout := 15 * time.Second
-		if r.URL.Path == "/api/v1/analyst/run" || r.URL.Path == "/api/v1/providers/compare" || r.URL.Path == "/api/v1/providers/stream" {
+		if (r.URL.Path == "/api/v1/rule-impact" && r.Method == http.MethodPost) || r.URL.Path == "/api/v1/analyst/run" || r.URL.Path == "/api/v1/providers/compare" || r.URL.Path == "/api/v1/providers/stream" {
 			timeout = 40 * time.Second
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), timeout)
@@ -459,6 +468,10 @@ func (s *Store) Handler(host string, static http.Handler) http.Handler {
 			r = r.WithContext(authorized)
 			path := strings.TrimPrefix(r.URL.Path, "/api/v1/")
 			switch {
+			case path == "rule-impact" || strings.HasPrefix(path, "rule-impact/"):
+				result, err = s.impactAPI(r, w, path)
+			case path == "services" || strings.HasPrefix(path, "services/"):
+				result, err = s.serviceAPI(r, w, path)
 			case path == "providers/stream" && r.Method == http.MethodPost:
 				var started bool
 				started, err = s.streamTrial(out, r, w)
@@ -470,7 +483,11 @@ func (s *Store) Handler(host string, static http.Handler) http.Handler {
 			case path == "analyst" || path == "analyst/run":
 				result, err = s.analystAPI(r, w, path)
 			case s.teamDB != nil && r.Method == http.MethodGet && path == "session":
-				result = obj{"workspace": w, "actor": sessionFor(authorized).actor}
+				// authorize has already matched the startup policy to the current
+				// Team grant. The console must also notice a changed role when a
+				// restarted panel recognizes the same actor and workspace.
+				identity, _ := access.From(authorized)
+				result = obj{"workspace": w, "actor": sessionFor(authorized).actor, "role": identity.Role}
 			case path == "fleet" || strings.HasPrefix(path, "fleet/"):
 				result, err = s.fleetAPI(r, w, path)
 			case strings.HasPrefix(path, "team/"):
@@ -519,6 +536,10 @@ func (s *Store) Handler(host string, static http.Handler) http.Handler {
 			fail(http.StatusInsufficientStorage, "Database storage full. Free space or check the database limit before retrying.")
 		case errors.Is(err, sql.ErrNoRows):
 			fail(404, "not found in this workspace")
+		case errors.Is(err, impactBusy):
+			fail(http.StatusTooManyRequests, err.Error())
+		case errors.Is(err, impactBlocked), errors.Is(err, impactStale):
+			fail(http.StatusConflict, err.Error())
 		case errors.Is(err, createDenied):
 			fail(403, err.Error())
 		case errors.Is(err, team.ErrDenied):
@@ -527,7 +548,7 @@ func (s *Store) Handler(host string, static http.Handler) http.Handler {
 			fail(503, err.Error())
 		case errors.Is(err, team.ErrStale) && strings.HasPrefix(r.URL.Path, "/api/v1/team/"):
 			fail(409, "This preview or access record has changed. Refresh before confirming again.")
-		case errors.Is(err, stale), errors.Is(err, team.ErrStale), errors.Is(err, supersededCase):
+		case errors.Is(err, stale), errors.Is(err, team.ErrStale), errors.Is(err, supersededCase), errors.Is(err, errConnectionChanged):
 			fail(409, err.Error())
 		case ctx.Err() != nil && (err != nil || readOnlyDisclosure):
 			fail(408, "operation cancelled or timed out")

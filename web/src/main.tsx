@@ -7,6 +7,9 @@ import {
   ShieldHalf,
   BrainCircuit,
   LayoutDashboard,
+  Layers3,
+  Menu,
+  X,
   PanelsTopLeft,
   Sun,
   Moon,
@@ -20,6 +23,8 @@ import {
 import './theme.css'
 import { Welcome } from './welcome'
 import { Overview } from './overview'
+import { Services, type ServiceReturn } from './services'
+import { serviceWorkspace } from './serviceLink'
 import { Palette } from './command/palette'
 import { CommandCenter } from './command'
 import { ConnectedFleet } from './fleet/connected'
@@ -52,6 +57,42 @@ import { parseEvidenceLink } from './operations/evidence'
 import { OperationsWorkspace } from './operations/workspace'
 import { FleetWorkbench, TRANSPARENT_PROFILE_ID, type FleetDraft, type FleetLocale } from './fleet'
 
+// A disclosure keeps all destinations in one navigation landmark at every
+// width. It is not modal. Leaving it by tab, pointer or command closes it.
+function useNavigation(page: string, workspace?: string) {
+  const [expanded, expand] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const navigation = useRef<HTMLElement>(null)
+  useEffect(() => expand(false), [page, workspace])
+  useEffect(() => {
+    if (!expanded) return
+    const menu = navigation.current
+    const toggle = trigger.current
+    if (!menu || !toggle) return
+    const outside = (event: Event) => {
+      const target = event.target
+      if (target instanceof Node && !menu.contains(target) && !toggle.contains(target)) expand(false)
+    }
+    const resize = () => {
+      if (!toggle.getClientRects().length) expand(false)
+    }
+    const first =
+      menu.querySelector<HTMLButtonElement>('button[aria-current="true"]:enabled') ||
+      menu.querySelector<HTMLButtonElement>('button:enabled')
+    first?.focus({ preventScroll: true })
+    first?.scrollIntoView({ block: 'nearest' })
+    window.addEventListener('resize', resize)
+    document.addEventListener('pointerdown', outside)
+    document.addEventListener('focusin', outside)
+    return () => {
+      window.removeEventListener('resize', resize)
+      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('focusin', outside)
+    }
+  }, [expanded])
+  return { expanded, expand, trigger, navigation }
+}
+
 function App() {
   const [guided, welcome] = useState(location.hash === '#start')
   const [locked, lock] = useState(false)
@@ -78,13 +119,15 @@ function App() {
     [view, display] = useState<View>(),
     [until, cut] = useState('')
   const ru = fleetLocale === 'ru'
+  const menu = useNavigation(page, state?.workspace)
   useEffect(() => {
     localStorage.setItem('blue.language', fleetLocale)
     document.documentElement.lang = fleetLocale
   }, [fleetLocale])
   const serial = useRef(0)
+  const serviceReturn = useRef<ServiceReturn | null>(null)
   const current = state?.cases.find((c) => c.id === id)
-  function open(c: Case, focus?: string, destination: 'Cases' | 'Rules' = 'Cases') {
+  function open(c: Case, focus?: string, destination: 'Cases' | 'Rules' | 'Review' = 'Cases') {
     const k = ++serial.current
     choose(c.id)
     go(destination)
@@ -111,6 +154,7 @@ function App() {
       })
   }
   function revokeAccess() {
+    serviceReturn.current = null
     ++serial.current
     unlock('')
     set(undefined)
@@ -129,6 +173,7 @@ function App() {
     lock(true)
   }
   async function load(w?: string) {
+    serviceReturn.current = null
     const k = ++serial.current
     if (w) useWorkspace(w)
     show(undefined)
@@ -146,7 +191,13 @@ function App() {
       if (k !== serial.current) return
       lock(false)
       set(s)
-      if (location.hash.startsWith('#operations?') || (s.team_live && !s.fleet_workspace))
+      if (
+        location.hash === '#services' ||
+        location.hash.startsWith('#services?') ||
+        (s.source === 'service-journal' && !location.hash.startsWith('#operations?'))
+      )
+        go('Services')
+      else if (location.hash.startsWith('#operations?') || (s.team_live && !s.fleet_workspace))
         go('Operations')
       else if (s.fleet_workspace === s.workspace) go('Fleet')
       else if (s.cases.length) open(s.cases[0])
@@ -184,7 +235,7 @@ function App() {
     let timer: ReturnType<typeof setTimeout>
     async function check() {
       try {
-        const session = await request<{ workspace: string; actor: string }>(
+        const session = await request<{ workspace: string; actor: string; role?: State['role'] }>(
           '/session',
           undefined,
           'GET',
@@ -193,7 +244,9 @@ function App() {
         )
         if (
           !signal.aborted &&
-          (session.workspace !== state?.workspace || session.actor !== state?.actor)
+          (session.workspace !== state?.workspace ||
+            session.actor !== state?.actor ||
+            (session.role !== undefined && session.role !== state?.role))
         )
           return revokeAccess()
       } catch (error) {
@@ -206,12 +259,18 @@ function App() {
       controller.abort()
       clearTimeout(timer)
     }
-  }, [state?.profile, state?.actor, state?.workspace, page, ru])
+  }, [state?.profile, state?.actor, state?.workspace, state?.role, page, ru])
   useEffect(() => {
-    void load(parseEvidenceLink(location.hash)?.workspace)
+    void load(parseEvidenceLink(location.hash)?.workspace ?? serviceWorkspace(location.hash))
   }, [])
   useEffect(() => {
     const follow = () => {
+      if (state && (location.hash === '#services' || location.hash.startsWith('#services?'))) {
+        const target = serviceWorkspace(location.hash)
+        if (target && state.workspaces.includes(target)) void load(target)
+        else go('Services')
+        return
+      }
       const link = parseEvidenceLink(location.hash)
       if (!state || !location.hash.startsWith('#operations?')) return
       if (link && link.workspace !== state.workspace && state.workspaces.includes(link.workspace))
@@ -271,7 +330,11 @@ function App() {
             <input
               name="scope"
               required
-              defaultValue={parseEvidenceLink(location.hash)?.workspace || 'demo-third-export'}
+              defaultValue={
+                parseEvidenceLink(location.hash)?.workspace ||
+                serviceWorkspace(location.hash) ||
+                'demo-third-export'
+              }
             />
           </label>
           <label>
@@ -302,6 +365,37 @@ function App() {
       </section>
     )
   if (!state) return <p role="status">{ru ? 'Открываем пространство…' : 'Opening workspace…'}</p>
+  // A save in the Services dialog can finish after a workspace switch.
+  // Keep its filters and focus intact. Defer evidence loading until the
+  // investigator actually opens a case, rule or review in the main desk.
+  const serviceVisit = serial.current
+  function serviceCaseSaved(fresh: State, edited: Case) {
+    if (serial.current !== serviceVisit || !state) return
+    if (
+      fresh.workspace !== state.workspace ||
+      fresh.actor !== state.actor ||
+      fresh.role !== state.role ||
+      fresh.profile !== state.profile ||
+      fresh.source !== state.source ||
+      fresh.team_live !== state.team_live
+    )
+      return revokeAccess()
+    const currentCase = fresh.cases.find((c) => c.id === edited.id)
+    if (
+      edited.workspace !== state.workspace ||
+      currentCase?.workspace !== state.workspace ||
+      currentCase.version < edited.version ||
+      currentCase.superseded
+    )
+      return
+    ++serial.current
+    set(fresh)
+    choose(currentCase.id)
+    cut('')
+    remember(undefined)
+    display(undefined)
+    select('')
+  }
   const sum = state.summary
   const { role, admin, canEdit, canReview } = permissions(state.role)
   const canImport =
@@ -310,6 +404,7 @@ function App() {
   const academy = canEdit && state.workspace === 'demo-third-export'
   const nav: Record<string, string> = {
     Overview: 'Обзор',
+    Services: 'Сервисы',
     Operations: 'Мониторинг',
     Fleet: 'Серверы',
     Cases: 'Дела',
@@ -337,14 +432,19 @@ function App() {
       open(current || state.cases[0], undefined, 'Rules')
       return
     }
-    if (name === 'Cases' && !current && state.cases.length) {
-      open(state.cases[0])
+    if (name === 'Review' && review && current && !view) {
+      open(current, undefined, 'Review')
+      return
+    }
+    if (name === 'Cases' && (!current || !view) && state.cases.length) {
+      open(current || state.cases[0])
       return
     }
     go(name)
   }
   const shortcuts: [string, string][] = [
     ['Overview', ru ? 'Обзор · активы и оповещения' : 'Overview · assets and alerts'],
+    ['Services', ru ? 'Сервисы · добавить инфраструктуру' : 'Services · Add Infrastructure'],
     ['Operations', ru ? 'Мониторинг событий' : 'Live monitor'],
     ['Fleet', ru ? 'Серверы и сертификаты' : 'Fleet · devices and certificates'],
     ['Cases', ru ? 'Инциденты и расследования' : 'Incidents and investigations'],
@@ -406,14 +506,40 @@ function App() {
         <a href="#main" className="skip">
           {ru ? 'Перейти к рабочей области' : 'Skip to workspace'}
         </a>
-        <header className={role === 'local' ? 'top' : 'top guarded'}>
+        <header
+          className={role === 'local' ? 'top' : 'top guarded'}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && !event.defaultPrevented && menu.expanded) {
+              event.preventDefault()
+              menu.expand(false)
+              menu.trigger.current?.focus()
+            }
+          }}
+        >
           <div className="word">
             <ShieldHalf size={26} strokeWidth={2.25} />
             {state.profile === 'team' ? 'Blue SOC Team' : 'Blue SOC'}
           </div>
-          <nav>
+          <button
+            type="button"
+            ref={menu.trigger}
+            className="ghost site-menu"
+            aria-controls="main-navigation"
+            aria-expanded={menu.expanded}
+            aria-label={ru ? 'Основное меню' : 'Main menu'}
+            onClick={() => menu.expand(!menu.expanded)}
+          >
+            {menu.expanded ? <X size={20} /> : <Menu size={20} />}
+          </button>
+          <nav
+            id="main-navigation"
+            ref={menu.navigation}
+            aria-label={ru ? 'Разделы' : 'Main navigation'}
+            data-expanded={menu.expanded}
+          >
             {[
               ['Overview', LayoutDashboard],
+              ['Services', Layers3],
               ['Operations', Gauge],
               ['Fleet', Server],
               ['Cases', PanelsTopLeft],
@@ -451,7 +577,15 @@ function App() {
                       : undefined
                 }
                 aria-current={page === name || (page === 'Rules' && name === 'Cases')}
-                onClick={() => navigate(String(name))}
+                onClick={() => {
+                  if (menu.expanded) {
+                    menu.expand(false)
+                    const main = document.getElementById('main')
+                    main?.focus({ preventScroll: true })
+                    if (main) main.scrollTop = 0
+                  }
+                  navigate(String(name))
+                }}
               >
                 <Icon size={16} />
                 {ru ? nav[String(name)] : String(name)}
@@ -483,6 +617,7 @@ function App() {
           <button
             className="ghost"
             aria-label={ru ? 'Сменить тему' : 'Toggle theme'}
+            aria-pressed={light}
             onClick={() => theme(!light)}
           >
             {light ? <Moon size={17} /> : <Sun size={17} />}
@@ -503,18 +638,33 @@ function App() {
           )}
           {canImport && (
             <button
+              className="site-import"
+              aria-label={ru ? 'Импорт' : 'Import'}
+              title={ru ? 'Импорт' : 'Import'}
               onClick={() => {
                 attach(undefined)
                 show('import')
               }}
             >
               <Upload size={15} />
-              {ru ? 'Импорт' : 'Import'}
+              <span>{ru ? 'Импорт' : 'Import'}</span>
             </button>
           )}
         </header>
         <main id="main" tabIndex={-1}>
-          {page === 'Overview' ? (
+          {page === 'Services' ? (
+            <Services
+              key={state.workspace}
+              returnTo={serviceReturn}
+              state={state}
+              enterWorkspace={(w) => void load(w)}
+              go={navigate}
+              open={open}
+              onCaseSaved={serviceCaseSaved}
+              onAccessRevoked={revokeAccess}
+              onRefresh={(fresh) => set((prev) => (prev?.workspace === fresh.workspace ? fresh : prev))}
+            />
+          ) : page === 'Overview' ? (
             <Overview
               onAccessRevoked={revokeAccess}
               onRefresh={(fresh) => set((prev) => (prev?.workspace === fresh.workspace ? fresh : prev))}
@@ -687,7 +837,7 @@ function App() {
               {admin && <Revisions state={state} done={load} />}
             </section>
           ) : page === 'Tests' ? (
-            <Tests key={state.workspace} state={state} review={show} />
+            <Tests key={state.workspace} state={state} review={show} revoke={revokeAccess} done={load} />
           ) : !current ? (
             <section className="sheet">
               <h1>{ru ? 'Подходящих инцидентов нет' : 'No matching incidents'}</h1>
@@ -707,6 +857,8 @@ function App() {
             <Assist current={current} view={view} role={role} model={state.local_model} />
           ) : page === 'Rules' && canEdit && !until ? (
             <Rules
+              revoke={revokeAccess}
+              done={load}
               {...{ state, current, view, selected, select }}
               back={() => go('Cases')}
               saved={(t) => {

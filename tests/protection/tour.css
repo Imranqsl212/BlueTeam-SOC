@@ -1,0 +1,300 @@
+* {
+  box-sizing: border-box;
+}
+:root {
+  --ink: #edf2fa;
+  --muted: #bbccde;
+  --line: #32455d;
+  --accent: #69e2cd;
+  --ground: #0a101b;
+  --focus: #ffe28d;
+  color-scheme: dark;
+}
+body {
+  font:
+    17px/1.55 -apple-system,
+    BlinkMacSystemFont,
+    Arial,
+    sans-serif;
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+}
+main {
+  max-width: 1200px;
+  margin: auto;
+  padding: 20px 4vw 64px;
+  overflow-wrap: anywhere;
+}
+a {
+  color: var(--accent);
+  text-underline-offset: 0.24em;
+}
+a:hover {
+  text-decoration-thickness: 2px;
+}
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 4px;
+}
+[tabindex],
+summary {
+  scroll-margin-top: 20px;
+}
+header,
+nav,
+.files,
+footer {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: 24px;
+}
+header,
+footer {
+  justify-content: space-between;
+}
+header {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 8px;
+}
+footer {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  gap: 16px;
+}
+header b,
+time {
+  color: var(--accent);
+}
+h1,
+h2 {
+  line-height: 1.08;
+  text-wrap: balance;
+}
+h1 {
+  font-size: clamp(32px, 4.5vw, 56px);
+  max-width: 22em;
+  letter-spacing: -0.035em;
+  margin: 36px 0 18px;
+}
+h2 {
+  font-size: clamp(26px, 3.6vw, 36px);
+  letter-spacing: -0.025em;
+  margin: 0 0 16px;
+}
+p {
+  max-width: 72ch;
+  color: var(--muted);
+  margin: 14px 0;
+}
+nav {
+  margin: 8px 0 16px;
+}
+a,
+summary {
+  display: inline-block;
+  padding: 10px 0;
+}
+summary {
+  display: list-item;
+  color: var(--accent);
+  cursor: pointer;
+  font-weight: 600;
+}
+figure {
+  margin: 0 0 52px;
+  break-inside: avoid;
+}
+figure a {
+  display: block;
+  padding: 0;
+}
+video {
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  background: #080f19;
+}
+video,
+img {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+figure:target img {
+  border-color: var(--accent);
+}
+footer small {
+  color: var(--muted);
+}
+.files {
+  font-size: 16px;
+  margin-top: 8px;
+}
+#cuts {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+section {
+  margin-top: 54px;
+}
+time {
+  font:
+    600 16px/1.55 ui-monospace,
+    monospace;
+}
+ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+li,
+figcaption {
+  display: grid;
+  grid-template-columns: 5ch 9em minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0 24px;
+  padding: 14px 0;
+}
+li span {
+  color: var(--muted);
+}
+li,
+details {
+  border-bottom: 1px solid var(--line);
+}
+li:last-child {
+  border: 0;
+}
+dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px 48px;
+  margin: 24px 0 32px;
+}
+dt {
+  font-weight: 600;
+  margin: 0 0 4px;
+}
+dd {
+  margin: 0;
+  color: var(--muted);
+  max-width: 48ch;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  break-inside: avoid;
+}
+caption {
+  text-align: left;
+  color: var(--muted);
+  margin: 0 0 12px;
+}
+th,
+td {
+  border-bottom: 1px solid var(--line);
+  padding: 10px 0 10px 12px;
+  text-align: right;
+}
+th:first-child {
+  padding-left: 0;
+  text-align: left;
+  width: 56%;
+}
+tbody th {
+  font-weight: 400;
+}
+@media (max-width: 740px) {
+  dl {
+    grid-template-columns: 1fr;
+  }
+  li,
+  figcaption {
+    grid-template-columns: 5ch 1fr;
+    gap: 6px 18px;
+  }
+  li span,
+  figcaption span {
+    grid-column: 1/-1;
+  }
+  figure {
+    margin-bottom: 28px;
+  }
+  nav,
+  .files {
+    column-gap: 18px;
+  }
+  table {
+    font-size: 15px;
+  }
+  th:first-child {
+    width: 49%;
+  }
+}
+@media print {
+  @page {
+    margin: 14mm;
+  }
+  :root {
+    --ink: #000;
+    --muted: #23282e;
+    --line: #666;
+    --accent: #005447;
+    --ground: white;
+    color-scheme: light;
+  }
+  body {
+    font-size: 10pt;
+  }
+  main {
+    padding: 0;
+  }
+  header a,
+  footer a,
+  nav,
+  video,
+  .files,
+  details,
+  #frames p {
+    display: none;
+  }
+  h1 {
+    font-size: 21pt;
+    margin: 12pt 0;
+  }
+  h2 {
+    font-size: 16pt;
+    break-after: avoid;
+  }
+  figure,
+  section {
+    margin: 0 0 14pt;
+  }
+  h2,
+  dl {
+    margin: 10pt 0;
+  }
+  dl {
+    grid-template-columns: 1fr 1fr;
+    gap: 12pt;
+  }
+  li,
+  figcaption {
+    grid-template-columns: 5ch 9em minmax(0, 1fr);
+  }
+  figcaption span {
+    grid-column: auto;
+  }
+  time,
+  table,
+  #cuts {
+    font-size: 10pt;
+  }
+  #frames {
+    break-before: page;
+  }
+}

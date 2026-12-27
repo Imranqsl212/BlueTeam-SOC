@@ -1,4 +1,22 @@
-# Blue SOC Lite 0.2.0-rc.2
+# Blue SOC 0.2.0-rc.3
+
+**Source preview · 27 December 2026** · [Build and run](../README.md#run-the-demo) · [Русский](../README.ru.md) · [Changelog](../CHANGELOG.md)
+
+## From a failed request to a tested rule
+
+1. Follow a request across a gateway and an application in [Services](daily-service.md). Inspect both records, compare the error rate with the previous minute and check the timing of a deployment.
+2. Open a case and check how a proposed filter changes its [matching events](rule-impact.md). A missing required event or incomplete coverage can block activation. Team service filters need a separate reviewer.
+3. Save a regression and run [offline checks](rules-ci.md) in CI. The included synthetic examples work without a model or a running database.
+4. Track delivery in [Blue Inbox](one-site.md). A receipt confirms local storage. A person acknowledges the incident separately.
+
+## Compatibility and recovery
+
+- **Distribution.** Build from source on macOS or Linux. See [platform results](PLATFORMS.md) and the [verification record](STATUS.md) for the scope of prior trials. Installers and signed checksum lists for Lite RC2 still cover RC2 only. Private offline kits are outside this release.
+- **Storage.** Service workspaces add SQLite tables and indexes. Team can upgrade PostgreSQL schema v1 to v2 on startup. [Back up and restore a paired copy](team-recovery.md) before upgrading. Roll back with the old programs and the corresponding pre-upgrade stores. Keep the newer data separately for review. See [Lite recovery](restore.md) and [upgrades](upgrades.md).
+- **API and access.** The [Services API](service-api.md) adds grouped registration, reader management, investigations and notification receipts. Team checks workspace permissions and separates filter approval from drafting. Keep Lite on loopback on a trusted host. Only the isolated [gateway lab](protection-lab.md) changes traffic.
+- **Limits.** The rule engine covers a [subset of Sigma](../internal/detect/MATRIX.md). A local Inbox cannot report a complete outage of its own host. Review [known limitations](KNOWN_LIMITATIONS.md) before a pilot. Formal acceptance is still open.
+
+## Earlier release — Blue SOC Lite 0.2.0-rc.2
 
 **For local evaluation on a trusted host.** The [Lite pre-release](lite-preview.md) has five packages and a signed checksum list. RC2 adds [Windows x64 with PowerShell](../README.md#windows-x64) and [Intel Mac](../README.md#macos-and-linux) alongside Apple Silicon and Linux on x64 and ARM64 with glibc 2.28 or later. Native application signing and formal acceptance remain open. Use a clean directory and the [English](../README.md) or [Russian](../README.ru.md) walkthrough. Start with the eight-event case. No model, agent or network account is needed.
 

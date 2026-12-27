@@ -2,6 +2,25 @@
 
 Start with the [online demo](https://imranqsl212.github.io/BlueTeam-SOC/) or [install Lite](lite-preview.md). The console, optional TLS receiver and Team mode share a server executable. The [endpoint installer](endpoint-install.md) is built separately. It places an agent and a companion collector on an authorized device. Installing the tools does not start collection.
 
+## Private RC3 service rehearsal · 22 December 2026
+
+See the [verification record](STATUS.md) for the tested revisions. The services below require a matching local checkout or [private kit](private-install.md). They have no RC2 download. Each observation applies to a specific program and environment. Historical results for the public packages are separate.
+
+| Environment | Lite services | Browser console | Team and private receiver | Linux agent and collector | Nginx exercise |
+| --- | --- | --- | --- | --- | --- |
+| macOS 15.1.1 ARM64 | NATIVE PASS, offline setup and RC2 rollback | NATIVE PASS, Chromium | NATIVE PASS, PostgreSQL 14, mTLS, isolated roles | NOT RUN on host | NATIVE PASS, private lab |
+| Debian 12 ARM64 guest | CONTAINER PASS, single-site VPS | NOT RUN | CONTAINER PASS, Lite device receiver only. Team NOT RUN | CONTAINER PASS, both programs | CONTAINER PASS |
+| Translated x64 on ARM64 | EMULATED, single-site VPS | NOT RUN | EMULATED, Lite device receiver only. Team NOT RUN | EMULATED, both programs | EMULATED |
+| macOS Intel | BUILD ONLY | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
+| Windows x64 | BUILD ONLY | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
+
+- **Offline Lite**. At `2c521b1` the installed ARM Mac kit passed both current and dated imports in Chromium, exact request IDs across a restart and a restore to an independent directory. Debian ARM64 and translated x64 each passed 14 checks, including an RC2 upgrade on a copy, a new note and rollback. Each ran with one CPU, no host mounts and no external network. Both Mac archives, both Linux archives and the Windows ZIP were built. No Intel Mac or Windows runner was used for RC3.
+- **Earlier macOS checks**. `75a9f1a` installed from an empty directory. The app, two stored observations and one paired order survived backup and restart. A separate restored RC2 copy accepted a new note while the original program, database and backup kept their digests. On `c35c82a` the [Team import](../tests/teamdemo/services-edge.mjs) recovered a nanosecond interval after restart. The browser ran on macOS, including narrow viewports. No physical mobile devices were used.
+- **Linux**. At `9e12a87` each CPU passed five [node scenarios](service-input-agent.md), the guide commands, the explicit file-marker check and nine [VPS scenarios](service-vps.md). A13 used a real agent and collector, a TLS service and temporary storage. Four scenarios use bounded receiver callbacks. The full service scenario uses SQLite and the service API. An earlier installer supplied an upgrade fixture. Installation leaves collection stopped until the user explicitly approves a scope. The user service command was restarted directly. A systemd user manager, OS reboot and an independent machine remain **NOT RUN**.
+- **Fleet and service verification**. At `64106bb` two ARM64 guests installed the earlier `c35c82a` agent kit and two analyst sessions on the ARM Mac followed a shared record. All 187 journal rows matched after a stopped restore. A separate [file comparison](service-integrity.md#verify-the-installed-linux-pair) with the same application and earlier node kit used a synthetic marker, the Custom profile and one guest. The earlier and later digests stay in Fleet. The latest authorized result reached the service and recovery left the analyst decision intact. See [the specific revisions](STATUS.md#fleet-file-review).
+- **Local gateway**. The [Linux lab](service-gateway-linux.md) at `da9f548` ran eight checks on the staged programs and another eight on the extracted kit on each CPU. The x64 guest reached its 192 MiB memory limit, including the temporary filesystem and translation. Neither guest reported an out-of-memory kill. This is a single-route exercise on Nginx 1.31.11. There was no provider or production traffic.
+- **Reproduction**. Use the [offline kit exercise](private-install.md#reproduce-locally), [paired Team guide](team-services.md), and [inert job definition](../ops/ci/services-native.yml) for independent OS validation. Publisher signing, Apple notarization and independent operational acceptance remain **BLOCKED**.
+
 ## RC2 checks on 22 December 2026
 
 The five [published Lite kits](https://github.com/Imranqsl212/BlueTeam-SOC/releases/tag/v0.2.0-rc.2) and source archive identify revision `080669dc3fc9591f64a8bee89be3b62099e86e7b`. Later checks use those same binaries unless marked as source builds. The public demo comes from [Pages](https://github.com/Imranqsl212/BlueTeam-SOC/commit/86144b32efea441b67c3ec53e4f555c489dfcc36). Its responsive layout changed after packaging.

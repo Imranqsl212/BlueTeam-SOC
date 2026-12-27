@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bluesoc/internal/access"
 	"bluesoc/internal/detect"
 	"bluesoc/internal/ingest"
 	"bluesoc/internal/ingesttrace"
@@ -20,6 +21,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -27,14 +29,23 @@ const Demo = "demo-third-export"
 
 type Seed struct{ Data, A, B string }
 type Store struct {
-	DB            *sql.DB
-	Seed          Seed
-	teamDB        *sql.DB
-	liveWorkspace string
-	teamPolicy    map[string]map[string]string
-	model         *inference
-	fleet         *Fleet
-	providers     map[providerOwner]*providers
+	DB             *sql.DB
+	Seed           Seed
+	teamDB         *sql.DB
+	liveWorkspace  string
+	teamPolicy     map[string]map[string]string
+	model          *inference
+	fleet          *Fleet
+	providers      map[providerOwner]*providers
+	services       serviceConfig
+	serviceAuth    *access.Policy
+	protectionMu   sync.Mutex
+	serviceWatches serviceWatchers
+	streamReceipts serviceStreamReceipts
+	impactSlot     sync.Mutex
+	noticeSession  string
+	expiryWake     chan struct{}
+	serviceDir     string
 }
 
 func uid() string          { b := make([]byte, 12); rand.Read(b); return fmt.Sprintf("%x", b) }
@@ -90,7 +101,7 @@ func Open(path string, seed Seed, readOnly bool) (*Store, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	s := &Store{DB: db, Seed: seed}
+	s := &Store{DB: db, Seed: seed, noticeSession: uid(), serviceDir: filepath.Dir(p), expiryWake: make(chan struct{}, 1)}
 	err = s.transaction(context.Background(), func(tx *sql.Tx) error {
 		var v int
 		if err := tx.QueryRow("PRAGMA user_version").Scan(&v); err != nil {
@@ -245,6 +256,13 @@ func loadTracked(tx *sql.Tx, cfg ingest.Settings, input io.Reader, a, b string, 
 	})
 	if err != nil {
 		return sum, err
+	}
+	// A later clean batch cannot fill an earlier unrecorded gap. No raw
+	// rows or line contents are stored in this conservative coverage flag.
+	if cfg.Source != fleetSource && sum.Invalid+sum.Conflicts > 0 {
+		if _, err = tx.Exec("INSERT INTO history SELECT ?1,'@impact-gap',?2,'{}' WHERE NOT EXISTS(SELECT 1 FROM history WHERE w=?1 AND case_id='@impact-gap')", w, now()); err != nil {
+			return sum, err
+		}
 	}
 	if cfg.Source == fleetSource && sum.Accepted == 0 {
 		return sum, nil

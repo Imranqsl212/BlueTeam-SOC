@@ -404,14 +404,19 @@ async function main() {
     }
     let workspaceOffset = context.content.indexOf(root)
     while (workspaceOffset >= 0) {
-      addIssue(
-        context,
-        workspaceOffset,
-        'absolute_developer_path',
-        'error',
-        'The current workspace path must not appear in public documentation.',
-        '<current-workspace>',
-      )
+      // In the Linux verifier the root is /work. It is a complete path
+      // component in /work/docs, but only a prefix in .github/workflows.
+      const next = context.content[workspaceOffset + root.length] || ''
+      if (!/[\p{L}\p{N}_-]/u.test(next)) {
+        addIssue(
+          context,
+          workspaceOffset,
+          'absolute_developer_path',
+          'error',
+          'The current workspace path must not appear in public documentation.',
+          '<current-workspace>',
+        )
+      }
       workspaceOffset = context.content.indexOf(root, workspaceOffset + root.length)
     }
     for (const match of context.content.matchAll(/OWNER\/REPOSITORY/g)) {

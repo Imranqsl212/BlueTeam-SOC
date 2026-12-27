@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { request, type State, type Case } from './api'
 type Revision = { digest: string; stamp: string; rule: string }
 type Comparison = {
+  blocked?: boolean
   snapshot: string
   digest: string
   active: string[]
@@ -135,9 +136,14 @@ export function Revisions({ state, done }: { state: State; done: (w: string) => 
               {'\n'}Candidate · {result.candidate.join(', ')}
             </pre>
           </details>
+          {result.blocked && (
+            <p role="alert">
+              Saved examples fail or coverage is incomplete. Review this draft in Compare rules.
+            </p>
+          )}
           {!state.can_create && <p>Only a global administrator can activate a copy.</p>}
           {state.can_create && (text !== state.rule_a || minutes !== state.minutes) && (
-            <button className="primary" disabled={busy} onClick={() => run(true)}>
+            <button className="primary" disabled={busy || result.blocked} onClick={() => run(true)}>
               Activate in a new workspace
             </button>
           )}
@@ -147,7 +153,7 @@ export function Revisions({ state, done }: { state: State; done: (w: string) => 
                 {state.source} has committed through line {result.through}. The next batch starts a new
                 group of cases. Earlier cases keep their evidence and rule.
               </p>
-              <button disabled={busy} onClick={() => run(true, true)}>
+              <button disabled={busy || result.blocked} onClick={() => run(true, true)}>
                 Switch rule for future batches
               </button>
             </section>

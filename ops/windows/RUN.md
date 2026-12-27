@@ -4,9 +4,16 @@ For a private local evaluation with synthetic data. The ZIP contains the Lite se
 
 ## Install and open
 
-Use 64-bit Windows PowerShell 5.1 or PowerShell 7 as a standard user on Windows x64. Use a local NTFS volume. Download the ZIP and the matching installer from the same release. Compare each SHA-256 digest with a trusted copy before running either. A digest alone does not identify the publisher. If policy prevents scripts, use the reviewed PowerShell command from the repository or the browser demo. Do not weaken policy or system protection.
+Use 64-bit Windows PowerShell 5.1 or PowerShell 7 as a standard user on Windows x64. Use a local NTFS volume. Use the ZIP and matching installer from the same kit. Compare each SHA-256 digest with a trusted copy before running either. A digest alone does not identify the publisher. If policy prevents scripts, use the reviewed PowerShell command from the repository or the browser demo. Do not weaken policy or system protection.
 
-From the folder containing the two verified downloads, run
+In a private offline kit the installer requires a local ZIP. Keep all
+four files on a fixed drive without links. Verify the separate SHA-256 of
+the manifest and its entries first. The offline command in
+`one-command.txt` expects the current directory to contain the matching
+ZIP. It has no download step. Public installers have separate pins.
+Never substitute a ZIP from another revision.
+
+From the folder containing the verified files, run
 
 ```powershell
 .\install-windows.ps1 -Archive .\blue-soc-lite-windows-amd64.zip -Start

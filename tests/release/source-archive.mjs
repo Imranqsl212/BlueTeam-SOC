@@ -13,7 +13,8 @@ import { gunzipSync } from 'node:zlib'
 const root = process.cwd()
 const archivePath = path.join(root, 'release/blue-soc-source.tar.gz')
 const checksumPath = archivePath + '.sha256'
-const npmCache = path.join(root, '.work/npm')
+const sharedCache = process.env.BLUE_SOC_REHEARSAL_CACHE
+const npmCache = sharedCache ? path.join(sharedCache, 'npm') : path.join(root, '.work/npm')
 const maxArchiveBytes = 64 * 1024 * 1024
 const maxExpandedBytes = 128 * 1024 * 1024
 const maxMemberBytes = 32 * 1024 * 1024
@@ -23,11 +24,97 @@ const endpointFixture = 'internal/readers/testdata/endpoint.jsonl'
 const reviewedLogFixture = 'internal/readers/testdata/auth.log'
 const revisionMember = 'SOURCE_REVISION'
 const fixtureDigests = new Map([
+  [
+    'internal/serviceinput/testdata/cloudflare.jsonl',
+    '6d6df9adb9ca4b5456ac1f4a9b9e88cd734e251e71457fc89e265288bb961c90',
+  ],
+  [
+    'internal/serviceinput/testdata/app.jsonl',
+    '49ceb01a6cec9b38f259b64f50eea48b395894dc0647415cae38c2d4a8d8616f',
+  ],
+  [
+    'internal/serviceinput/testdata/cloudtrail.jsonl',
+    '211e138f29ffa08af3d907c41e57bc453fd803a85d0f46174316a0b93b00adc6',
+  ],
+  [
+    'internal/serviceinput/testdata/docker.jsonl',
+    '369bb306f5a1e1d3798c4b0e8891090f0687a090b6353c49eef864ffbb9e94c5',
+  ],
+  [
+    'internal/serviceinput/testdata/linux.jsonl',
+    '7bbee6727e850d6f0105e0a3b620c9e865630aedc7a3f3bcb5fe212a0d6d7664',
+  ],
+  [
+    'internal/serviceinput/testdata/nginx.jsonl',
+    '5df7da780d0ab107fd545635f7d63b7fe2127705b129291879281b5e9543eb3d',
+  ],
   [endpointFixture, '7f7bdd1edcf2a4bdea9fd4675aaf46029d1693a961ba8a7accfbca05897450f2'],
   [reviewedLogFixture, 'cbff88a676d6a305259a742bd5aede1edcc56f96c3a7dc59f3c6e1521a9d79e3'],
 ])
 
+const serviceFiles = [
+  'ops/protection/blue-lab',
+  'ops/protection/gateway/linux/blue-gateway-lab',
+  'ops/service-inbox/blue-inbox.service',
+  'ops/service-input/agent.service',
+  'ops/service-input/bluesoc-service',
+  'ops/service-vps/blue-soc-vps.service',
+  ...Array.from(fixtureDigests.keys()).filter((name) => name.startsWith('internal/serviceinput/')),
+]
+const serviceCommands = [
+  'check_pair.go',
+  'check_pair_test.go',
+  'prepare_export.go',
+  'prepare_export_test.go',
+]
 const requiredMembers = new Set([
+  ...serviceFiles,
+  ...serviceCommands,
+  'docs/openapi-services.yaml',
+  'internal/app/service_connect.go',
+  'internal/app/service_connect_test.go',
+  'internal/app/service_file_browser_test.go',
+  'internal/app/service_file_check.go',
+  'internal/app/service_file_check_test.go',
+  'internal/app/service_fleet_integrity_test.go',
+  'internal/serviceinput/fleet_integrity.go',
+  'internal/servicesignals/file.go',
+  'docs/service-integrity.md',
+  'docs/service-integrity.ru.md',
+  'docs/one-site.md',
+  'docs/one-site.ru.md',
+  'docs/team-services.md',
+  'docs/team-services.ru.md',
+  'tests/protection/film.mjs',
+  'tests/protection/record.mjs',
+  'tests/protection/tour.css',
+  'tests/protection/tour.mjs',
+  'tests/protection/tour-check.mjs',
+  'tests/protection/verify.mjs',
+  'tests/protection/withdraw.mjs',
+  'ops/install/lite.sh',
+  'ops/install/offline.mjs',
+  'tests/community/lite-native.mjs',
+  'tests/community/lite-pair.mjs',
+  'tests/browser/services-receipt.mjs',
+  'tests/browser/services-delivery-follow.mjs',
+  'web/src/services/delivery-follow.test.mjs',
+  'tests/browser/services-sources.mjs',
+  'tests/browser/services-file.mjs',
+  'tests/browser/services-file-live.mjs',
+  'web/src/services/source-connect.test.mjs',
+  'tests/community/install.test.mjs',
+  'tests/serviceinput/verify-agent.py',
+  'tests/serviceinput/test_package.py',
+  'tests/serviceinput/acceptance_store_linux_test.go',
+  'tests/serviceinput/control_linux_test.go',
+  'tests/serviceinput/service_file_linux_test.go',
+  'docs/service-input-build.md',
+  'tests/teamdemo/services-api.mjs',
+  'tests/teamdemo/services-edge.mjs',
+  'ops/ci/services-native.yml',
+  'docs/private-install.md',
+  'docs/private-install.ru.md',
   'ops/install/lite.ps1',
   'tests/windows/lite.ps1',
   'ops/windows/package.py',
@@ -89,6 +176,7 @@ const requiredMembers = new Set([
 ])
 
 const allowedTopLevel = new Set([
+  ...serviceCommands,
   '.github',
   '.gitattributes',
   '.gitignore',
@@ -154,6 +242,7 @@ const sourceSuffixes = [
 ]
 
 const allowedSpecialMembers = new Set([
+  ...serviceFiles,
   'ops/install/lite.ps1',
   'tests/windows/lite.ps1',
   '.github/workflows/verify.yml',
@@ -564,7 +653,28 @@ function compactLimitation(output, temporary) {
   return (important.length ? important : sanitized).slice(0, 3).join(' | ')
 }
 
+// Optional build caches belong to this operator and are external to
+// both the archive and the extracted copy. Never inherit make flags,
+// configuration files, test results or a working database.
+async function sharedBuildArgs() {
+  if (!sharedCache) return []
+  assert(
+    path.isAbsolute(sharedCache) && !/[\0-\x1f$#]/u.test(sharedCache),
+    'expected an absolute build cache path',
+  )
+  const go = path.join(sharedCache, 'go')
+  for (const dir of [sharedCache, npmCache, go]) {
+    const item = await lstat(dir)
+    assert(
+      item.isDirectory() && item.uid === process.getuid() && !(item.mode & 0o077),
+      'expected private, operator-owned build caches',
+    )
+  }
+  return ['GOCACHE=' + go, 'GOFLAGS=-count=1']
+}
+
 async function cleanCopyRehearsal(checkout, temporary) {
+  const args = await sharedBuildArgs()
   if (!existsSync(npmCache)) {
     return {
       npm_ci: 'SKIPPED_CACHE_MISSING',
@@ -622,7 +732,7 @@ async function cleanCopyRehearsal(checkout, temporary) {
   assert(path.isAbsolute(goModuleCachePath), 'go module cache path is not absolute')
   assert(existsSync(goModuleCachePath), 'offline go module cache is unavailable')
   environment.GOMODCACHE = goModuleCachePath
-  const makeTest = await run('make', ['test'], {
+  const makeTest = await run('make', [...args, 'test'], {
     cwd: checkout,
     env: environment,
     timeout: 300_000,

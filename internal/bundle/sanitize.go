@@ -125,7 +125,7 @@ func (a aliases) sanitize(e model.Event, id string) row {
 
 // Rebuild executable rule semantics only. Comments, author, free-form titles,
 // descriptions and unreviewable predicates never leave the workspace.
-func sanitizeRule(text string) (*detect.Rule, string, error) {
+func (a aliases) sanitizeRule(text string, candidate bool) (*detect.Rule, string, error) {
 	rule, err := detect.Parse(text)
 	if err != nil {
 		return nil, "", errors.New("invalid or unsupported Sigma rule")
@@ -133,6 +133,9 @@ func sanitizeRule(text string) (*detect.Rule, string, error) {
 	// Portable rules intentionally have a smaller grammar than the local engine.
 	// Rebuilding a wider predicate as equality may happen to preserve today's
 	// match set while changing the rule for every future case.
+	if rule.EventKind() == "http_request" {
+		return a.portableHTTPRule(rule, candidate)
+	}
 	if rule.EventKind() != "process_start" {
 		return nil, "", errors.New("portable rules require category process_creation")
 	}

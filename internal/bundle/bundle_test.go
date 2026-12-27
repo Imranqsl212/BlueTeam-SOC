@@ -202,6 +202,9 @@ func TestBadCase(t *testing.T) {
 			if data, err := Export(c); err == nil || data != nil {
 				t.Fatal("accepted invalid case")
 			}
+			if data, err := ExportForRC3(c); err == nil || data != nil {
+				t.Fatal("RC3 copy accepted invalid case")
+			}
 		})
 	}
 }
@@ -304,6 +307,82 @@ func TestLegacyReplayLimits(t *testing.T) {
 				t.Fatalf("expected actionable refusal for ambiguous legacy data, got %v", err)
 			}
 		})
+	}
+}
+
+func TestOriginalMappingRoundTrip(t *testing.T) {
+	// These SHA-256 values cover the entire canonical byte strings from the
+	// pre-status-class writer. Keep the old process and application formats
+	// readable without making the new gateway filter valid on that mapping.
+	v1 := sample(t)
+	v1.Events[1].ID = "private-source-id"
+	for _, tc := range []struct {
+		name    string
+		input   Case
+		version int
+		sum     string
+	}{
+		{"v1 process", v1, 1, "732756ee7d2ef0098032dd00d3191b136043726da5dea09a619dc1c77b0b910e"},
+		{"v2 process", sample(t), 2, "d34a7a3925763c0e04d19abdace604ab077c0151d3aef9b4edcb00b8f28c4bd5"},
+		{"v2 application", serviceFixture(), 2, "13fb6560b2d8e49f32cc4d5c46007354287d76356fb4a90a0b9ab18b56c208a4"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var legacy []byte
+			var err error
+			if tc.version == 1 {
+				legacy, err = encodeMapped(tc.input, 1, originalMapping)
+			} else {
+				legacy, err = ExportForRC3(tc.input)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if digest(legacy) != tc.sum {
+				t.Fatal("legacy fixture drift")
+			}
+			c, err := Open(legacy)
+			if err != nil || digest(legacy) != tc.sum {
+				t.Fatal("legacy case did not reopen without modification")
+			}
+			current := exported(t, c)
+			if !bytes.Contains(current, []byte(`"mapping":"event-attrs/2"`)) || !bytes.Contains(current, []byte(`"version":2`)) {
+				t.Fatal("new exports must use the current format and mapping")
+			}
+			if tc.version == 2 {
+				want := bytes.Replace(legacy, []byte(`"mapping":"event-attrs/1"`), []byte(`"mapping":"event-attrs/2"`), 1)
+				if !bytes.Equal(current, want) || !bytes.Equal(exported(t, tc.input), want) {
+					t.Fatal("re-export changed more than the v2 manifest mapping")
+				}
+				if again, err := ExportForRC3(c); err != nil || !bytes.Equal(again, legacy) {
+					t.Fatal("RC3 copy changed on re-export")
+				}
+			}
+			for _, invalid := range [][]byte{
+				bytes.Replace(legacy, []byte("event-attrs/1"), []byte("event-attrs/9"), 1),
+				bytes.Replace(legacy, []byte("sigma-lite/1"), []byte("sigma-lite/9"), 1),
+				bytes.Replace(legacy, []byte(`"case_sha256":"`), []byte(`"case_sha256":"0`), 1),
+				bytes.Replace(legacy, []byte(`"mapping":`), []byte(`"mapping":"event-attrs/1","mapping":`), 1),
+			} {
+				if _, err = Open(invalid); err == nil {
+					t.Fatal("invalid historical manifest accepted")
+				}
+			}
+		})
+	}
+}
+
+func TestRC3CopyRefusesGateway(t *testing.T) {
+	c := gatewayFixture()
+	gateway := exported(t, c)
+	if data, err := ExportForRC3(c); data != nil || err == nil || !strings.Contains(err.Error(), "event-attrs/2") {
+		t.Fatal("expected a mapping error without a partial RC3 copy")
+	}
+	if !bytes.Equal(gateway, exported(t, c)) {
+		t.Fatal("failed RC3 copy changed the default export")
+	}
+	old := bytes.Replace(gateway, []byte("event-attrs/2"), []byte("event-attrs/1"), 1)
+	if _, err := Open(old); err == nil {
+		t.Fatal("status class accepted under a mapping that predates it")
 	}
 }
 

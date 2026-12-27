@@ -22,6 +22,7 @@ type inference struct {
 	scope, model string
 	client       selector
 	slot         chan struct{}
+	serviceOnly  bool
 }
 type modelUsage struct {
 	Model   string   `json:"model"`
@@ -43,10 +44,17 @@ func (s *Store) EnableInference(ctx context.Context, endpoint, model, workspace 
 	if err = s.configureServices(ctx, providerConfig{Workspace: workspace, Tokens: 8192, Providers: []providerSpec{{ID: "local", Kind: "ollama", Base: endpoint, Models: []string{model}}}}); err != nil {
 		return err
 	}
-	s.model = &inference{workspace, model, c, make(chan struct{}, 1)}
+	s.model = &inference{scope: workspace, model: model, client: c, slot: make(chan struct{}, 1)}
 	return nil
 }
 func (s *Store) modelName(w, role string) string {
+	if s.model != nil && s.model.serviceOnly {
+		return ""
+	}
+	return s.serviceModelName(w, role)
+}
+
+func (s *Store) serviceModelName(w, role string) string {
 	if s.model == nil || w != s.model.scope || role == "viewer" {
 		return ""
 	}
@@ -77,6 +85,44 @@ func (s *Store) askModel(r *http.Request, w string) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	prepare := func(ctx context.Context, tx *sql.Tx) ([]string, error) {
+		b, err := questionBrief(ctx, tx, w, q)
+		if err != nil {
+			return nil, err
+		}
+		var kinds []string
+		for _, f := range b.Findings {
+			kinds = append(kinds, f.Kind)
+		}
+		return kinds, nil
+	}
+	finish := func(ctx context.Context, tx *sql.Tx, index int, usage *modelUsage) (any, error) {
+		b, err := questionBrief(ctx, tx, w, q)
+		if err != nil {
+			return nil, err
+		}
+		reply, err := answerQuestion(ctx, q.Question, b, selectedIndex(index))
+		if err != nil {
+			return nil, err
+		}
+		reply.Provider = "ollama-local"
+		reply.Usage = usage
+		return reply, nil
+	}
+	return s.selectLocalFinding(r, w, q.Question, prepare, finish)
+}
+
+// Both analyst views use one admission slot and the same audit and grant
+// boundary. Callers pass only verified question codes and a closed set of
+// finding categories. The second read must bind to the exact first snapshot.
+func (s *Store) selectLocalFinding(r *http.Request, w, question string,
+	prepare func(context.Context, *sql.Tx) ([]string, error),
+	finish func(context.Context, *sql.Tx, int, *modelUsage) (any, error),
+) (any, error) {
+	actor, _ := access.From(r.Context())
+	if s.serviceModelName(w, actor.Role) == "" {
+		return nil, team.ErrDenied
+	}
 	client := s.model
 	select {
 	case client.slot <- struct{}{}:
@@ -87,38 +133,31 @@ func (s *Store) askModel(r *http.Request, w string) (any, error) {
 	ctx := r.Context()
 	var kinds []string
 	run := uid()
-	err = s.transaction(ctx, func(tx *sql.Tx) error {
-		b, e := questionBrief(ctx, tx, w, q)
+	err := s.transaction(ctx, func(tx *sql.Tx) error {
+		var e error
+		kinds, e = prepare(ctx, tx)
 		if e != nil {
 			return e
 		}
-		for _, f := range b.Findings {
-			kinds = append(kinds, f.Kind)
-		}
-		return writeAudit(tx, r, w, "model.request "+run+" "+q.Question)
+		return writeAudit(tx, r, w, "model.request "+run+" "+question)
 	})
 	if err != nil {
 		return nil, err
 	}
 	started := time.Now()
-	selection, err := client.client.Select(ctx, q.Question, kinds)
-	var result questionAnswer
+	selection, err := client.client.Select(ctx, question, kinds)
+	var result any
 	if err == nil && ctx.Err() == nil {
 		var checked context.Context
 		checked, err = s.authorize(ctx, w)
 		if err == nil {
 			err = s.transaction(checked, func(tx *sql.Tx) error {
-				b, e := questionBrief(checked, tx, w, q)
+				usage := &modelUsage{client.model, selection.InputTokens, selection.OutputTokens, selection.ElapsedMS, nil}
+				var e error
+				result, e = finish(checked, tx, selection.Index, usage)
 				if e != nil {
 					return e
 				}
-				reply, e := answerQuestion(checked, q.Question, b, selectedIndex(selection.Index))
-				if e != nil {
-					return e
-				}
-				reply.Provider = "ollama-local"
-				reply.Usage = &modelUsage{client.model, selection.InputTokens, selection.OutputTokens, selection.ElapsedMS, nil}
-				result = reply
 				return writeAudit(tx, r, w, fmt.Sprintf("model.verified %s %s input=%d output=%d ms=%d", run, client.model, selection.InputTokens, selection.OutputTokens, selection.ElapsedMS))
 			})
 			if err == nil {

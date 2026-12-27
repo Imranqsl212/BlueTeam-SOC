@@ -1,0 +1,2288 @@
+openapi: 3.1.0
+info:
+  title: Blue SOC local service API
+  version: 1.0.0
+  description: >-
+    Same-origin service operations in the local candidate. The bearer header
+    is required when an access policy is configured and always in Team.
+    Only unguarded local Lite permits anonymous use. Select one authorized
+    workspace per call. For changes use the exact console origin and JSON.
+    The x-access values refer to the role table in service-api.md.
+    Responses list the fields used for integration and may grow.
+    Empty lists in older journals may be null. No public server is specified.
+externalDocs:
+  url: ./service-api.md
+security:
+  - bearerAuth: []
+  - {}
+paths:
+  /api/v1/services:
+    parameters:
+      - { $ref: '#/components/parameters/Workspace' }
+    get:
+      operationId: listServices
+      x-access: read
+      summary: List permitted workspaces, services and available connectors
+      responses:
+        '200': { $ref: '#/components/responses/Catalog' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      operationId: createService
+      x-access: manage
+      summary: Register a service with explicit routes and an environment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ServiceDefinition' }
+      responses:
+        '200': { $ref: '#/components/responses/Service' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/services/workspaces:
+    parameters:
+      - { $ref: '#/components/parameters/Workspace' }
+    post:
+      operationId: createServiceWorkspace
+      x-access: create
+      summary: Create an empty Lite service workspace
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WorkspaceRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/NewWorkspace' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/services/workspaces/current/shift:
+    parameters:
+      - { $ref: '#/components/parameters/Workspace' }
+    get:
+      operationId: getServiceShift
+      x-access: read
+      summary: Review open work and recorded changes across the authorized service workspace
+      parameters:
+        - { $ref: '#/components/parameters/Minutes' }
+        - { $ref: '#/components/parameters/Environment' }
+      responses:
+        '200': { $ref: '#/components/responses/Shift' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/services/{service}:
+    parameters:
+      - { $ref: '#/components/parameters/Workspace' }
+      - { $ref: '#/components/parameters/Service' }
+    get:
+      operationId: getService
+      x-access: read
+      summary: Review current readers, cases and traffic for the selected period
+      parameters:
+        - { $ref: '#/components/parameters/Minutes' }
+      responses:
+        '200': { $ref: '#/components/responses/Detail' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/services/{service}/changes:
+    parameters:
+      - { $ref: '#/components/parameters/Workspace' }
+      - { $ref: '#/components/parameters/Service' }
+    get:
+      operationId: getServiceChanges
+      x-access: read
+      summary: Wait up to ten seconds for a scoped revision hint
+      parameters:
+        - { $ref: '#/components/parameters/Minutes' }
+        - { $ref: '#/components/parameters/Since' }
+      responses:
+        '200': { $ref: '#/components/responses/Change' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/services/{service}/events:
+    parameters:
+      - { $ref: '#/components/parameters/Workspace' }
+      - { $ref: '#/components/parameters/Service' }
+    get:
+      operationId: listServiceEvents
+      x-access: read
+      summary: Find sanitized observations by exact filters or a single context ID
+      parameters:
+        - { $ref: '#/components/parameters/From' }
+        - { $ref: '#/components/parameters/To' }
+        - { $ref: '#/components/parameters/Context' }
+        - { $ref: '#/components/parameters/Cursor' }
+        - { $ref: '#/components/parameters/SourceId' }
+        - { $ref: '#/components/parameters/Kind' }
+        - { $ref: '#/components/parameters/Resource' }
+        - { $ref: '#/components/parameters/Method' }
+        - { $ref: '#/components/parameters/Route' }
+        - { $ref: '#/components/parameters/Process' }
+        - { $ref: '#/components/parameters/Status' }
+        - { $ref: '#/components/parameters/RequestId' }
+        - { $ref: '#/components/parameters/Auth' }
+        - { $ref: '#/components/parameters/Decision' }
+        - { $ref: '#/components/parameters/Action' }
+        - { $ref: '#/components/parameters/Region' }
+        - { $ref: '#/components/parameters/ActorRef' }
+        - { $ref: '#/components/parameters/ResourceRef' }
+        - { $ref: '#/components/parameters/ContainerRef' }
+        - { $ref: '#/components/parameters/EdgeSource' }
+      responses:
+        '200': { $ref: '#/components/responses/Events' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/services/{service}/trace:
+    parameters:
+      - { $ref: '#/components/parameters/Workspace' }
+      - { $ref: '#/components/parameters/Service' }
+    get:
+      operationId: getServiceEventTrace
+      x-access: read
+      summary: Follow a committed observation through storage, display and delivery
+      description: >-
+        Supply only the full event ID. The shorter reference is for display.
+        Live and replay observations apply to the calling account and console process.
+        Missing client receipts do not determine whether the local channel accepted a notice.
+        Older events can lack a journal position and storage or projection timestamps.
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[0-9a-f]{32}:svc-[0-9a-f]{64}$' }
+      responses:
+        '200': { $ref: '#/components/responses/EventTrace' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/services/{service}/trace/read:
+    parameters:
+      - { $ref: '#/components/parameters/Workspace' }
+      - { $ref: '#/components/parameters/Service' }
+    post:
+      operationId: confirmServiceFrameReads
+      x-access: read
+      summary: Confirm that the client read its own SSE frames
+      description: >-
+        The server counts only cursors already sent to this account in the same workspace,
+        service and delivery mode. Repeat flushes and confirmations preserve the first
+        send and read times for that cursor.
+        The console retains up to 4096 recent stream records in memory. A restart clears
+        those records. This operation leaves cases and notification acknowledgements unchanged.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FrameReadRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/FrameReadResult' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/services/{service}/cases:
+    parameters:
+      - { $ref: '#/components/parameters/Workspace' }
+      - { $ref: '#/components/parameters/Service' }
+    get:
+      operationId: listServiceCases
+      x-access: read
+      summary: Read one page of operational and training cases
+      parameters:
+        - { $ref: '#/components/parameters/CaseState' }
+        - { $ref: '#/components/parameters/Scope' }
+        - { $ref: '#/components/parameters/CaseCursor' }
+        - { $ref: '#/components/parameters/EventID' }
+      responses:
+        '200': { $ref: '#/components/responses/Cases' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/services/{service}/cases/{caseID}:
+    parameters:
+      - { $ref: '#/components/parameters/Workspace' }
+      - { $ref: '#/components/parameters/Service' }
+      - { $ref: '#/components/parameters/CaseID' }
+    get:
+      operationId: getServiceCase
+      x-access: read
+      summary: Read an incident and the current analyst decision
+      responses:
+        '200': { $ref: '#/components/responses/Incident' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/services/{service}/cases/{caseID}/analysis:
+    parameters:
+      - { $ref: '#/components/parameters/Workspace' }
+      - { $ref: '#/components/parameters/Service' }
+      - { $ref: '#/components/parameters/CaseID' }
+    get:
+      operationId: getServiceAnalysis
+      x-access: read
+      summary: List verifiable facts, uncertainties and evidence IDs
+      responses:
+        '200': { $ref: '#/components/responses/Analysis' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      operationId: focusServiceAnalysis
+      x-access: local-model
+      summary: Ask the permitted local model to select a focus for an unchanged case
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AnalysisRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/Analysis' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/services/{service}/cases/{caseID}/regression:
+    parameters:
+      - { $ref: '#/components/parameters/Workspace' }
+      - { $ref: '#/components/parameters/Service' }
+      - { $ref: '#/components/parameters/CaseID' }
+    get:
+      operationId: reviewServiceRegression
+      x-access: analyst
+      summary: Inspect sign-in or paired gateway regressions and frozen example counts
+      responses:
+        '200': { $ref: '#/components/responses/Regression' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      operationId: saveServiceRegression
+      x-access: analyst
+      summary: Save a passing regression for the reviewed evidence
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SaveTest' }
+      responses:
+        '200': { $ref: '#/components/responses/SavedTest' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/services/{service}/report:
+    parameters:
+      - { $ref: '#/components/parameters/Workspace' }
+      - { $ref: '#/components/parameters/Service' }
+    get:
+      operationId: getServiceReport
+      x-access: read
+      summary: Read the owner report with optional case evidence and limitations
+      parameters:
+        - { $ref: '#/components/parameters/Minutes' }
+        - { $ref: '#/components/parameters/Case' }
+      responses:
+        '200': { $ref: '#/components/responses/Report' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/services/{service}/connect:
+    parameters:
+      - { $ref: '#/components/parameters/Workspace' }
+      - { $ref: '#/components/parameters/Service' }
+    post:
+      operationId: connectService
+      x-access: manage
+      summary: Register the reviewed service and its readers in one transaction
+      description: >
+        Set create to true for a new service. For an existing service set it to false
+        and supply the exact reviewed description, including route order. The service
+        ID must match the path. The 16 KiB body limit and the 32 registered source
+        limit include every selected source. Revoked IDs stay reserved. A rejected
+        group leaves no new registrations. After a lost reply, read the catalog.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConnectionRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/ConnectionReceipt' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/services/{service}/sources:
+    parameters:
+      - { $ref: '#/components/parameters/Workspace' }
+      - { $ref: '#/components/parameters/Service' }
+    post:
+      operationId: addServiceSource
+      x-access: manage
+      summary: Register a configured live reader or a separate sanitized file source
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewSource' }
+      responses:
+        '200': { $ref: '#/components/responses/Source' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/services/{service}/sources/{source}/import:
+    parameters:
+      - { $ref: '#/components/parameters/Workspace' }
+      - { $ref: '#/components/parameters/Service' }
+      - { $ref: '#/components/parameters/Source' }
+    post:
+      operationId: importServiceRecords
+      x-access: manage
+      summary: Submit up to 500 pre-cleaned JSONL lines to an import source
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Page' }
+      responses:
+        '200': { $ref: '#/components/responses/ImportResult' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/services/{service}/sources/{source}/pause:
+    parameters:
+      - { $ref: '#/components/parameters/Workspace' }
+      - { $ref: '#/components/parameters/Service' }
+      - { $ref: '#/components/parameters/Source' }
+    post:
+      operationId: pauseServiceSource
+      x-access: manage
+      summary: Suspend a live reader and retain its checkpoint
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Empty' }
+      responses:
+        '200': { $ref: '#/components/responses/Source' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/services/{service}/sources/{source}/resume:
+    parameters:
+      - { $ref: '#/components/parameters/Workspace' }
+      - { $ref: '#/components/parameters/Service' }
+      - { $ref: '#/components/parameters/Source' }
+    post:
+      operationId: resumeServiceSource
+      x-access: manage
+      summary: Resume a paused reader after reviewing its scope
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Empty' }
+      responses:
+        '200': { $ref: '#/components/responses/Source' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/services/{service}/sources/{source}/revoke:
+    parameters:
+      - { $ref: '#/components/parameters/Workspace' }
+      - { $ref: '#/components/parameters/Service' }
+      - { $ref: '#/components/parameters/Source' }
+    post:
+      operationId: revokeServiceSource
+      x-access: manage
+      summary: Permanently stop this registration and retain earlier evidence
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Empty' }
+      responses:
+        '200': { $ref: '#/components/responses/Source' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/services/{service}/sources/{source}/restart-file:
+    parameters:
+      - { $ref: '#/components/parameters/Workspace' }
+      - { $ref: '#/components/parameters/Service' }
+      - { $ref: '#/components/parameters/Source' }
+    post:
+      operationId: restartServiceSource
+      x-access: manage
+      summary: Resume at the beginning of a reviewed replacement file
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Empty' }
+      responses:
+        '200': { $ref: '#/components/responses/Source' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/services/{service}/rules:
+    parameters:
+      - { $ref: '#/components/parameters/Workspace' }
+      - { $ref: '#/components/parameters/Service' }
+    get:
+      operationId: getServiceRules
+      x-access: read
+      summary: Read detection rules, examples and active thresholds
+      responses:
+        '200': { $ref: '#/components/responses/Rules' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/services/{service}/storage:
+    parameters:
+      - { $ref: '#/components/parameters/Workspace' }
+      - { $ref: '#/components/parameters/Service' }
+    get:
+      operationId: getServiceStorage
+      x-access: read
+      summary: Read service and workspace storage limits and retention status
+      responses:
+        '200': { $ref: '#/components/responses/Storage' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/services/{service}/routes/preview:
+    parameters:
+      - { $ref: '#/components/parameters/Workspace' }
+      - { $ref: '#/components/parameters/Service' }
+    post:
+      operationId: previewServiceRoutes
+      x-access: manage-nonlab
+      summary: Review additional route templates for future HTTP observations
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RoutesChange' }
+      responses:
+        '200': { $ref: '#/components/responses/RoutesPreview' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/services/{service}/routes/apply:
+    parameters:
+      - { $ref: '#/components/parameters/Workspace' }
+      - { $ref: '#/components/parameters/Service' }
+    post:
+      operationId: applyServiceRoutes
+      x-access: manage-nonlab
+      summary: Confirm additional route templates for future HTTP observations
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RoutesConfirmation' }
+      responses:
+        '200': { $ref: '#/components/responses/Service' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/services/{service}/rules/preview:
+    parameters:
+      - { $ref: '#/components/parameters/Workspace' }
+      - { $ref: '#/components/parameters/Service' }
+    post:
+      operationId: previewServiceRules
+      x-access: manage
+      summary: Review detection thresholds for new observations
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RulesChange' }
+      responses:
+        '200': { $ref: '#/components/responses/RulesPreview' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/services/{service}/rules/apply:
+    parameters:
+      - { $ref: '#/components/parameters/Workspace' }
+      - { $ref: '#/components/parameters/Service' }
+    post:
+      operationId: applyServiceRules
+      x-access: manage
+      summary: Confirm detection thresholds for new observations
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RulesConfirmation' }
+      responses:
+        '200': { $ref: '#/components/responses/Rules' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/services/{service}/storage/preview:
+    parameters:
+      - { $ref: '#/components/parameters/Workspace' }
+      - { $ref: '#/components/parameters/Service' }
+    post:
+      operationId: previewServiceRetention
+      x-access: manage-lite
+      summary: Review a retention duration for eligible Lite records
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RetentionChange' }
+      responses:
+        '200': { $ref: '#/components/responses/RetentionPreview' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/services/{service}/storage/apply:
+    parameters:
+      - { $ref: '#/components/parameters/Workspace' }
+      - { $ref: '#/components/parameters/Service' }
+    post:
+      operationId: applyServiceRetention
+      x-access: manage-lite
+      summary: Confirm a retention duration for eligible Lite records
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RetentionConfirmation' }
+      responses:
+        '200': { $ref: '#/components/responses/Storage' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/services/{service}/notifications:
+    parameters:
+      - { $ref: '#/components/parameters/Workspace' }
+      - { $ref: '#/components/parameters/Service' }
+    get:
+      operationId: getServiceNotifications
+      x-access: read
+      summary: Inspect retained receipts, human acknowledgements and pending deliveries
+      parameters:
+        - { $ref: '#/components/parameters/DeliveryState' }
+        - { $ref: '#/components/parameters/Before' }
+      responses:
+        '200': { $ref: '#/components/responses/Notifications' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/services/{service}/notifications/preview:
+    parameters:
+      - { $ref: '#/components/parameters/Workspace' }
+      - { $ref: '#/components/parameters/Service' }
+    post:
+      operationId: previewServiceNotifications
+      x-access: manage
+      summary: Review the routing filter, retained examples and queue without sending
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NoticeOption' }
+      responses:
+        '200': { $ref: '#/components/responses/NoticePlan' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/services/{service}/notifications/configure:
+    parameters:
+      - { $ref: '#/components/parameters/Workspace' }
+      - { $ref: '#/components/parameters/Service' }
+    post:
+      operationId: configureServiceNotifications
+      x-access: manage
+      summary: Enable or pause the configured receiver for a severity threshold
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Configure' }
+      responses:
+        '200': { $ref: '#/components/responses/Notifications' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/services/{service}/notifications/test:
+    parameters:
+      - { $ref: '#/components/parameters/Workspace' }
+      - { $ref: '#/components/parameters/Service' }
+    post:
+      operationId: testServiceNotification
+      x-access: manage
+      summary: Queue a test for a preconfigured receiver
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TestNotice' }
+      responses:
+        '200': { $ref: '#/components/responses/Receipt' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/services/{service}/notifications/retry:
+    parameters:
+      - { $ref: '#/components/parameters/Workspace' }
+      - { $ref: '#/components/parameters/Service' }
+    post:
+      operationId: retryServiceNotification
+      x-access: manage
+      summary: Retry a still eligible failed delivery at its current attempt number
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Retry' }
+      responses:
+        '200': { $ref: '#/components/responses/Notifications' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/services/{service}/notifications/acknowledge:
+    parameters:
+      - { $ref: '#/components/parameters/Workspace' }
+      - { $ref: '#/components/parameters/Service' }
+    post:
+      operationId: acknowledgeServiceNotification
+      x-access: acknowledge
+      summary: Record a human acknowledgement separately from receiver acceptance
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Acknowledge' }
+      responses:
+        '200': { $ref: '#/components/responses/Notifications' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/services/{service}/sample:
+    parameters:
+      - { $ref: '#/components/parameters/Workspace' }
+      - { $ref: '#/components/parameters/Service' }
+    post:
+      operationId: sampleService
+      x-access: lab-manage
+      summary: Issue one ordinary order read to a configured private test site
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Empty' }
+      responses:
+        '200': { $ref: '#/components/responses/SampleResult' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/services/{service}/exercise:
+    parameters:
+      - { $ref: '#/components/parameters/Workspace' }
+      - { $ref: '#/components/parameters/Service' }
+    post:
+      operationId: exerciseService
+      x-access: lab-manage
+      summary: Import a fixed training set in the private Shop lab
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Exercise' }
+      responses:
+        '200': { $ref: '#/components/responses/ExerciseResult' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/services/{service}/protection:
+    parameters:
+      - { $ref: '#/components/parameters/Workspace' }
+      - { $ref: '#/components/parameters/Service' }
+    get:
+      operationId: getServiceProtection
+      x-access: read
+      summary: Check gateway availability, verified status, history and measured effect
+      parameters:
+        - { $ref: '#/components/parameters/Case' }
+      responses:
+        '200': { $ref: '#/components/responses/Protection' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/services/{service}/protection/observe:
+    parameters:
+      - { $ref: '#/components/parameters/Workspace' }
+      - { $ref: '#/components/parameters/Service' }
+    post:
+      operationId: observeServiceProtection
+      x-access: lab-manage
+      summary: Measure a fixed control in the private lab while in observation mode
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Empty' }
+      responses:
+        '200': { $ref: '#/components/responses/Protection' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/services/{service}/protection/propose:
+    parameters:
+      - { $ref: '#/components/parameters/Workspace' }
+      - { $ref: '#/components/parameters/Service' }
+    post:
+      operationId: proposeServiceProtection
+      x-access: lab-propose
+      summary: Prepare one reviewed profile against the current policy revision
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProposalRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/Protection' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/services/{service}/protection/approve:
+    parameters:
+      - { $ref: '#/components/parameters/Workspace' }
+      - { $ref: '#/components/parameters/Service' }
+    post:
+      operationId: approveServiceProtection
+      x-access: lab-approve
+      summary: Confirm the exact pending proposal on the private Shop gateway
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Decision' }
+      responses:
+        '200': { $ref: '#/components/responses/Protection' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/services/{service}/protection/cancel:
+    parameters:
+      - { $ref: '#/components/parameters/Workspace' }
+      - { $ref: '#/components/parameters/Service' }
+    post:
+      operationId: cancelServiceProtection
+      x-access: lab-cancel
+      summary: Withdraw a pending proposal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Decision' }
+      responses:
+        '200': { $ref: '#/components/responses/Protection' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/services/{service}/protection/rollback:
+    parameters:
+      - { $ref: '#/components/parameters/Workspace' }
+      - { $ref: '#/components/parameters/Service' }
+    post:
+      operationId: rollbackServiceProtection
+      x-access: lab-approve
+      summary: Request rollback and read the verified state of the private gateway
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Decision' }
+      responses:
+        '200': { $ref: '#/components/responses/Protection' }
+        default: { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  parameters:
+    Workspace:
+      name: X-Workspace
+      in: header
+      required: true
+      description: Select one permitted workspace on every call.
+      schema: { type: string, minLength: 1 }
+    Service:
+      name: service
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Slug' }
+    Source:
+      name: source
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Slug' }
+    CaseID:
+      name: caseID
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/CaseID' }
+    Minutes:
+      name: minutes
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 1440, default: 15 }
+    Since:
+      name: since
+      in: query
+      description: Revision from service detail or a previous change hint.
+      schema: { $ref: '#/components/schemas/Digest' }
+    From:
+      name: from
+      in: query
+      description: Inclusive event time.
+      schema: { type: string, format: date-time }
+    To:
+      name: to
+      in: query
+      description: Inclusive event time.
+      schema: { type: string, format: date-time }
+    Context:
+      name: context
+      in: query
+      description: Use an event ID alone for up to ten neighbors on each side.
+      schema: { type: string, minLength: 1, maxLength: 128 }
+    Cursor:
+      name: cursor
+      in: query
+      description: Use the next value with unchanged filters.
+      schema: { type: string, minLength: 1 }
+    CaseState:
+      name: state
+      in: query
+      schema: { type: string, enum: [all, open] }
+    Scope:
+      name: scope
+      in: query
+      schema: { type: string, enum: [all, service, training] }
+    CaseCursor:
+      name: cursor
+      in: query
+      description: Reopen the first page after a version conflict.
+      schema: { $ref: '#/components/schemas/Digest' }
+    Case:
+      name: case
+      in: query
+      schema: { $ref: '#/components/schemas/CaseID' }
+    DeliveryState:
+      name: state
+      in: query
+      schema: { type: string, enum: [all, pending, paused, unavailable, failed, accepted] }
+    Before:
+      name: before
+      in: query
+      description: Use next_before with the same state filter.
+      schema: { $ref: '#/components/schemas/Digest' }
+    SourceId:
+      name: source_id
+      in: query
+      schema: { type: string, minLength: 1, maxLength: 128 }
+    Kind:
+      name: kind
+      in: query
+      schema: { type: string, minLength: 1, maxLength: 128 }
+    Resource:
+      name: resource
+      in: query
+      schema: { type: string, minLength: 1, maxLength: 128 }
+    Method:
+      name: method
+      in: query
+      schema: { type: string, minLength: 1, maxLength: 128 }
+    Route:
+      name: route
+      in: query
+      schema: { type: string, minLength: 1, maxLength: 128 }
+    Process:
+      name: process
+      in: query
+      schema: { type: string, minLength: 1, maxLength: 128 }
+    Status:
+      name: status
+      in: query
+      schema: { type: integer, minimum: 100, maximum: 599 }
+    RequestId:
+      name: request_id
+      in: query
+      schema: { type: string, minLength: 1, maxLength: 128 }
+    Auth:
+      name: auth
+      in: query
+      schema: { type: string, minLength: 1, maxLength: 128 }
+    Decision:
+      name: decision
+      in: query
+      schema: { type: string, minLength: 1, maxLength: 128 }
+    Action:
+      name: action
+      in: query
+      schema: { type: string, minLength: 1, maxLength: 128 }
+    Region:
+      name: region
+      in: query
+      schema: { type: string, minLength: 1, maxLength: 128 }
+    ActorRef:
+      name: actor_ref
+      in: query
+      schema: { type: string, minLength: 1, maxLength: 128 }
+    ResourceRef:
+      name: resource_ref
+      in: query
+      schema: { type: string, minLength: 1, maxLength: 128 }
+    ContainerRef:
+      name: container_ref
+      in: query
+      schema: { type: string, minLength: 1, maxLength: 128 }
+    EventID:
+      name: event_id
+      in: query
+      description: Restrict to current references for this event.
+      schema: { type: string, minLength: 1, maxLength: 128 }
+    Environment:
+      name: environment
+      in: query
+      description: Include only this environment in the shift report.
+      schema: { $ref: '#/components/schemas/Slug' }
+    EdgeSource:
+      name: edge_source
+      in: query
+      description: Exact Cloudflare product code on an imported decision.
+      schema:
+        {
+          type: string,
+          enum:
+            [
+              apishield,
+              apishieldschemavalidation,
+              apishieldsequencemitigation,
+              apishieldtokenvalidation,
+              asn,
+              bic,
+              botfight,
+              botmanagement,
+              country,
+              dlp,
+              firewallcustom,
+              firewallmanaged,
+              firewallrules,
+              hot,
+              ip,
+              iprange,
+              l7ddos,
+              ratelimit,
+              securitylevel,
+              uablock,
+              validation,
+              waf,
+              zonelockdown,
+            ],
+        }
+  responses:
+    Error:
+      description: Rejected, stale or unavailable operation. Reconcile any interrupted write before retrying.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Catalog:
+      description: Catalog in the authorized scope.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Catalog' }
+    ConnectionReceipt:
+      description: The registered description and only the newly accepted readers, in input order.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ConnectionReceipt' }
+    Service:
+      description: Service in the authorized scope.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Service' }
+    NewWorkspace:
+      description: New Workspace in the authorized scope.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/NewWorkspace' }
+    Shift:
+      description: Shift in the authorized scope.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Shift' }
+    Detail:
+      description: Detail in the authorized scope.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Detail' }
+    Change:
+      description: Change in the authorized scope.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Change' }
+    Events:
+      description: Events in the authorized scope.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Events' }
+    EventTrace:
+      description: Recorded stages for one observation and any related cases.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/EventTrace' }
+    FrameReadResult:
+      description: Number of matching retained frame records, including repeats.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/FrameReadResult' }
+    Cases:
+      description: Cases in the authorized scope.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Cases' }
+    Incident:
+      description: Incident in the authorized scope.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Incident' }
+    Analysis:
+      description: Analysis in the authorized scope.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Analysis' }
+    Regression:
+      description: Regression in the authorized scope.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Regression' }
+    SavedTest:
+      description: Saved Test in the authorized scope.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/SavedTest' }
+    Report:
+      description: Report in the authorized scope.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Report' }
+    Source:
+      description: Source in the authorized scope.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Source' }
+    ImportResult:
+      description: Import Result in the authorized scope.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ImportResult' }
+    Rules:
+      description: Rules in the authorized scope.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Rules' }
+    Storage:
+      description: Storage in the authorized scope.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Storage' }
+    RoutesPreview:
+      description: Routes Preview in the authorized scope.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/RoutesPreview' }
+    RulesPreview:
+      description: Rules Preview in the authorized scope.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/RulesPreview' }
+    RetentionPreview:
+      description: Retention Preview in the authorized scope.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/RetentionPreview' }
+    Notifications:
+      description: Notifications in the authorized scope.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Notifications' }
+    NoticePlan:
+      description: Notice Plan in the authorized scope.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/NoticePlan' }
+    Receipt:
+      description: Receipt in the authorized scope.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Receipt' }
+    SampleResult:
+      description: Sample Result in the authorized scope.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/SampleResult' }
+    ExerciseResult:
+      description: Exercise Result in the authorized scope.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ExerciseResult' }
+    Protection:
+      description: Protection in the authorized scope.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Protection' }
+  schemas:
+    Slug: { type: string, pattern: '^[a-z][a-z0-9_-]{0,39}$' }
+    Digest: { type: string, pattern: '^[0-9a-f]{64}$' }
+    ShortID: { type: string, pattern: '^[0-9a-f]{24}$' }
+    CaseID: { type: string, pattern: '^case-[0-9a-f]{24}$' }
+    Route: { type: string, pattern: '^/[A-Za-z0-9_./:{}-]{0,95}$', not: { pattern: '//|\.\.' } }
+    NewSource:
+      oneOf:
+        - { $ref: '#/components/schemas/LogSource' }
+        - { $ref: '#/components/schemas/EdgeSourceImport' }
+        - { $ref: '#/components/schemas/CheckSource' }
+        - { $ref: '#/components/schemas/FleetFileSource' }
+    Empty:
+      type: object
+      additionalProperties: false
+    WorkspaceRequest:
+      type: object
+      additionalProperties: false
+      required: [id]
+      properties:
+        id: { $ref: '#/components/schemas/Slug' }
+    ConnectionRequest:
+      type: object
+      additionalProperties: false
+      required: [create, service, sources]
+      properties:
+        create: { type: boolean }
+        service: { $ref: '#/components/schemas/ServiceDefinition' }
+        sources:
+          type: array
+          minItems: 1
+          maxItems: 32
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/NewSource' }
+    ConnectionReceipt:
+      type: object
+      required: [id, name, environment, owner, domain, routes, sources]
+      properties:
+        id: { $ref: '#/components/schemas/Slug' }
+        name: { type: string }
+        environment: { $ref: '#/components/schemas/Slug' }
+        owner: { type: string }
+        domain: { type: string }
+        routes: { type: array, items: { $ref: '#/components/schemas/Route' } }
+        sources:
+          type: array
+          minItems: 1
+          maxItems: 32
+          items: { $ref: '#/components/schemas/Source' }
+    ServiceDefinition:
+      type: object
+      additionalProperties: false
+      required: [id, name, environment, routes]
+      properties:
+        id: { $ref: '#/components/schemas/Slug' }
+        name: { type: string, minLength: 1, maxLength: 80 }
+        environment: { $ref: '#/components/schemas/Slug' }
+        owner: { type: string, maxLength: 64, not: { pattern: '@' } }
+        domain: { type: string, maxLength: 253 }
+        routes:
+          {
+            type: array,
+            minItems: 1,
+            maxItems: 32,
+            uniqueItems: true,
+            items: { $ref: '#/components/schemas/Route' },
+          }
+    LogSource:
+      type: object
+      additionalProperties: false
+      if:
+        properties:
+          format: { enum: [linux, docker, cloudtrail] }
+      then:
+        properties:
+          trusted_request_id: { const: false }
+      required: [id, resource, format, mode]
+      properties:
+        id: { $ref: '#/components/schemas/Slug' }
+        resource: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$' }
+        format: { type: string, enum: [nginx, app, linux, docker, cloudtrail] }
+        mode: { type: string, enum: [live, import] }
+        trusted_request_id: { type: boolean }
+    FleetFileSource:
+      type: object
+      additionalProperties: false
+      description: A live Linux Fleet reader with one preconfigured file comparison. The label must equal the reviewed connector label.
+      required: [id, resource, format, mode, confirm_file_label]
+      properties:
+        id: { $ref: '#/components/schemas/Slug' }
+        resource: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$' }
+        format: { type: string, const: linux }
+        mode: { type: string, const: live }
+        trusted_request_id: { type: boolean, const: false }
+        confirm_file_label: { $ref: '#/components/schemas/Slug' }
+    CheckSource:
+      type: object
+      additionalProperties: false
+      required: [id, resource, format, mode, trusted_request_id, confirm_local_check]
+      properties:
+        id: { $ref: '#/components/schemas/Slug' }
+        resource: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$' }
+        format: { type: string, enum: [availability] }
+        mode: { type: string, enum: [live] }
+        trusted_request_id: { type: boolean, const: false }
+        confirm_local_check: { type: boolean, const: true }
+    Page:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data: { type: string, minLength: 1, maxLength: 1048576 }
+    AnalysisRequest:
+      type: object
+      additionalProperties: false
+      required: [version, snapshot, question]
+      properties:
+        version: { type: integer, minimum: 1 }
+        snapshot: { $ref: '#/components/schemas/Digest' }
+        question: { type: string, enum: [lineage, contrast, gap, next] }
+    SaveTest:
+      type: object
+      additionalProperties: false
+      required: [snapshot]
+      properties:
+        snapshot: { $ref: '#/components/schemas/Digest' }
+    RoutesChange:
+      type: object
+      additionalProperties: false
+      required: [add]
+      properties:
+        add:
+          {
+            type: array,
+            minItems: 1,
+            maxItems: 31,
+            uniqueItems: true,
+            items: { $ref: '#/components/schemas/Route' },
+          }
+    RulesChange:
+      type: object
+      additionalProperties: false
+      required: [revision, min_denied, min_errors]
+      properties:
+        revision: { $ref: '#/components/schemas/Digest' }
+        min_denied: { type: integer, minimum: 4, maximum: 20 }
+        min_errors: { type: integer, minimum: 3, maximum: 20 }
+    RetentionChange:
+      type: object
+      additionalProperties: false
+      required: [hours]
+      properties:
+        hours: { type: integer, enum: [0, 1, 24, 168, 720, 2160] }
+    Configure:
+      type: object
+      additionalProperties: false
+      required: [receiver, min_severity, enabled]
+      properties:
+        receiver: { $ref: '#/components/schemas/Slug' }
+        min_severity: { type: string, enum: [low, medium, high] }
+        enabled: { type: boolean }
+        revision: { $ref: '#/components/schemas/Digest' }
+    TestNotice:
+      type: object
+      additionalProperties: false
+      required: [receiver]
+      properties:
+        receiver: { $ref: '#/components/schemas/Slug' }
+    Retry:
+      type: object
+      additionalProperties: false
+      required: [id, attempts]
+      properties:
+        id: { $ref: '#/components/schemas/Digest' }
+        attempts: { type: integer, minimum: 1 }
+    Acknowledge:
+      type: object
+      additionalProperties: false
+      required: [id]
+      properties:
+        id: { $ref: '#/components/schemas/Digest' }
+    Exercise:
+      type: object
+      additionalProperties: false
+      required: [set]
+      properties:
+        set: { type: string, enum: [control, incident] }
+    ProposalRequest:
+      type: object
+      additionalProperties: false
+      required: [case_id, policy_version]
+      properties:
+        case_id: { $ref: '#/components/schemas/CaseID' }
+        policy_version: { $ref: '#/components/schemas/Digest' }
+    Decision:
+      type: object
+      additionalProperties: false
+      required: [id, revision, confirm]
+      properties:
+        id: { $ref: '#/components/schemas/ShortID' }
+        revision: { $ref: '#/components/schemas/Digest' }
+        confirm: { type: boolean, const: true }
+    RoutesConfirmation:
+      type: object
+      additionalProperties: false
+      required: [add, preview_id, confirm]
+      properties:
+        add:
+          {
+            type: array,
+            minItems: 1,
+            maxItems: 31,
+            uniqueItems: true,
+            items: { $ref: '#/components/schemas/Route' },
+          }
+        preview_id: { $ref: '#/components/schemas/Digest' }
+        confirm: { type: boolean, const: true }
+    RulesConfirmation:
+      type: object
+      additionalProperties: false
+      required: [revision, min_denied, min_errors, preview_id, confirm]
+      properties:
+        revision: { $ref: '#/components/schemas/Digest' }
+        min_denied: { type: integer, minimum: 4, maximum: 20 }
+        min_errors: { type: integer, minimum: 3, maximum: 20 }
+        preview_id: { $ref: '#/components/schemas/ShortID' }
+        confirm: { type: boolean, const: true }
+    RetentionConfirmation:
+      type: object
+      additionalProperties: false
+      required: [hours, preview_id, confirm]
+      properties:
+        hours: { type: integer, enum: [0, 1, 24, 168, 720, 2160] }
+        preview_id: { $ref: '#/components/schemas/Digest' }
+        confirm: { type: boolean, const: true }
+    NoticeOption:
+      type: object
+      additionalProperties: false
+      required: [receiver, min_severity, enabled]
+      properties:
+        receiver: { $ref: '#/components/schemas/Slug' }
+        min_severity: { type: string, enum: [low, medium, high] }
+        enabled: { type: boolean }
+    EdgeSourceImport:
+      type: object
+      additionalProperties: false
+      required: [id, resource, format, mode]
+      properties:
+        id: { $ref: '#/components/schemas/Slug' }
+        resource: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$' }
+        format: { type: string, enum: [cloudflare] }
+        mode: { type: string, enum: [import] }
+        trusted_request_id: { type: boolean, const: false }
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+        code: { type: string }
+    NewWorkspace:
+      type: object
+      required: [workspace]
+      properties:
+        workspace: { type: string }
+    Catalog:
+      type: object
+      required: [enabled, can_create, atomic_connect, capabilities, workspaces, services, connectors]
+      properties:
+        enabled: { type: boolean }
+        can_create: { type: boolean }
+        atomic_connect: { type: boolean, const: true }
+        capabilities: { $ref: '#/components/schemas/Capabilities' }
+        workspaces: { type: [array, 'null'], items: { type: string } }
+        services: { type: [array, 'null'], items: { $ref: '#/components/schemas/Service' } }
+        connectors: { type: [array, 'null'], items: { $ref: '#/components/schemas/Connector' } }
+    Capabilities:
+      type: object
+      required: [manage, propose, approve, notify, lab]
+      properties:
+        manage: { type: boolean }
+        propose: { type: boolean }
+        approve: { type: boolean }
+        notify: { type: boolean }
+        lab: { type: boolean }
+    Connector:
+      type: object
+      required: [service, environment, source, format, resource, lab]
+      properties:
+        service: { $ref: '#/components/schemas/Slug' }
+        environment: { $ref: '#/components/schemas/Slug' }
+        source: { $ref: '#/components/schemas/Slug' }
+        format: { type: string }
+        resource: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$' }
+        lab: { type: boolean }
+        via: { type: string, enum: [fleet, local-check] }
+        file_label: { $ref: '#/components/schemas/Slug' }
+    Service:
+      type: object
+      required:
+        - id
+        - name
+        - environment
+        - owner
+        - domain
+        - routes
+        - status
+        - open_cases
+        - sources
+        - created_at
+        - gateway
+        - last_at
+      properties:
+        id: { $ref: '#/components/schemas/Slug' }
+        name: { type: string }
+        environment: { $ref: '#/components/schemas/Slug' }
+        owner: { type: string }
+        domain: { type: string }
+        routes:
+          {
+            type: array,
+            minItems: 1,
+            maxItems: 32,
+            uniqueItems: true,
+            items: { $ref: '#/components/schemas/Route' },
+          }
+        status: { type: string }
+        open_cases: { type: integer, minimum: 0 }
+        sources: { type: [array, 'null'], items: { $ref: '#/components/schemas/Source' } }
+        created_at: { type: string, format: date-time }
+        gateway: { type: string }
+        last_at: { type: string }
+        availability: { $ref: '#/components/schemas/Availability' }
+    Source:
+      type: object
+      required:
+        - id
+        - resource
+        - format
+        - mode
+        - trusted_request_id
+        - status
+        - reason
+        - accepted
+        - duplicates
+        - conflicts
+        - invalid
+        - version
+        - first_at
+        - last_at
+        - checked_at
+        - lag_ms
+      properties:
+        id: { $ref: '#/components/schemas/Slug' }
+        resource: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$' }
+        format: { type: string }
+        mode: { type: string, enum: [live, import] }
+        trusted_request_id: { type: boolean }
+        file_label: { $ref: '#/components/schemas/Slug' }
+        file_observed_at: { type: string, format: date-time }
+        file_integrity: { type: string, enum: [match, different, unavailable] }
+        status: { type: string }
+        reason: { type: string }
+        accepted: { type: integer, minimum: 0 }
+        duplicates: { type: integer, minimum: 0 }
+        conflicts: { type: integer, minimum: 0 }
+        invalid: { type: integer, minimum: 0 }
+        version: { type: string }
+        first_at: { type: string }
+        last_at: { type: string }
+        checked_at: { type: string }
+        lag_ms: { type: integer }
+    Availability:
+      type: object
+      required:
+        - source_id
+        - status
+        - reason
+        - checked_at
+        - last_ok_at
+        - http_status
+        - latency_ms
+        - failures
+        - interval_seconds
+      properties:
+        source_id: { $ref: '#/components/schemas/Slug' }
+        status: { type: string }
+        reason: { type: string }
+        checked_at: { type: string }
+        last_ok_at: { type: string }
+        http_status: { type: integer, minimum: 0 }
+        latency_ms: { type: integer, minimum: 0 }
+        failures: { type: integer, minimum: 0 }
+        interval_seconds: { type: integer, minimum: 1 }
+    Detail:
+      type: object
+      required: [service, capabilities, from, to, revision, traffic, buckets, truncated, events, cases]
+      properties:
+        service: { $ref: '#/components/schemas/Service' }
+        capabilities: { $ref: '#/components/schemas/Capabilities' }
+        from: { type: string, format: date-time }
+        to: { type: string, format: date-time }
+        revision: { $ref: '#/components/schemas/Digest' }
+        traffic: { $ref: '#/components/schemas/Traffic' }
+        buckets: { type: [array, 'null'], items: { $ref: '#/components/schemas/Bucket' } }
+        truncated: { type: boolean }
+        events: { type: [array, 'null'], items: { $ref: '#/components/schemas/Event' } }
+        cases: { type: [array, 'null'], items: { $ref: '#/components/schemas/Incident' } }
+        edge: { $ref: '#/components/schemas/EdgeSummary' }
+    Traffic:
+      type: object
+      required:
+        - requests
+        - paired
+        - ambiguous
+        - training_requests
+        - success
+        - denied
+        - limited
+        - predicted
+        - errors
+        - p95_ms
+        - by_decision
+        - by_status
+        - by_route
+        - by_method
+      properties:
+        requests: { type: integer, minimum: 0 }
+        paired: { type: integer, minimum: 0 }
+        ambiguous: { type: integer, minimum: 0 }
+        training_requests: { type: integer, minimum: 0 }
+        success: { type: integer, minimum: 0 }
+        denied: { type: integer, minimum: 0 }
+        limited: { type: integer, minimum: 0 }
+        predicted: { type: integer, minimum: 0 }
+        errors: { type: integer, minimum: 0 }
+        p95_ms: { type: number }
+        by_decision: { type: object }
+        by_status: { type: object }
+        by_route: { type: object }
+        by_method: { type: object }
+    Bucket:
+      type: object
+      required: [from, to, requests, errors, limited]
+      properties:
+        from: { type: string, format: date-time }
+        to: { type: string, format: date-time }
+        requests: { type: integer, minimum: 0 }
+        errors: { type: integer, minimum: 0 }
+        limited: { type: integer, minimum: 0 }
+    Change:
+      type: object
+      required: [revision, from, to]
+      properties:
+        revision: { $ref: '#/components/schemas/Digest' }
+        from: { type: string, format: date-time }
+        to: { type: string, format: date-time }
+    Events:
+      type: object
+      required: [events, truncated]
+      properties:
+        events: { type: [array, 'null'], items: { $ref: '#/components/schemas/Event' } }
+        truncated: { type: boolean }
+        next: { type: string }
+        related: { $ref: '#/components/schemas/Related' }
+    FrameReadRequest:
+      type: object
+      additionalProperties: false
+      required: [cursors]
+      properties:
+        cursors:
+          type: array
+          minItems: 1
+          maxItems: 100
+          uniqueItems: true
+          description: Opaque, nonzero cursors from the selected event stream.
+          items: { type: string, pattern: '^[1-9][0-9]{0,18}\.[0-9a-f]{64}$' }
+        replay:
+          type: boolean
+          default: false
+          description: Use true only for an explicit single-event replay.
+    FrameReadResult:
+      type: object
+      required: [confirmed]
+      properties:
+        confirmed: { type: integer, minimum: 0, maximum: 100 }
+    FrameReceipt:
+      type: object
+      properties:
+        sent_at: { type: string, format: date-time }
+        read_at: { type: string, format: date-time }
+    TraceNotice:
+      type: object
+      required: [id, kind, state, attempts, queued_at]
+      properties:
+        id: { $ref: '#/components/schemas/Digest' }
+        kind: { type: string, enum: [incident, recovery] }
+        state: { type: string }
+        attempts: { type: integer, minimum: 0 }
+        queued_at: { type: string, format: date-time }
+        accepted_at: { type: string, format: date-time }
+        reason: { type: string }
+    TraceCase:
+      type: object
+      required: [id, opened_at, trigger, notices]
+      properties:
+        id: { $ref: '#/components/schemas/CaseID' }
+        opened_at: { type: string, format: date-time }
+        trigger:
+          type: boolean
+          description: True when the selected observation triggered the opening of this case.
+        notices: { type: array, maxItems: 64, items: { $ref: '#/components/schemas/TraceNotice' } }
+    EventTrace:
+      type: object
+      required:
+        - reference
+        - service
+        - source
+        - received_at
+        - live
+        - replay
+        - cases
+        - limited
+        - checked_at
+        - lag_ms
+        - source_state
+        - service_dropped
+      properties:
+        reference: { type: string, pattern: '^[0-9a-f]{20}$' }
+        service: { $ref: '#/components/schemas/Slug' }
+        source: { $ref: '#/components/schemas/Slug' }
+        position: { type: integer, format: int64, minimum: 1 }
+        received_at: { type: string, format: date-time }
+        stored_at: { type: string, format: date-time }
+        projected_at: { type: string, format: date-time }
+        live: { $ref: '#/components/schemas/FrameReceipt' }
+        replay: { $ref: '#/components/schemas/FrameReceipt' }
+        cases: { type: array, maxItems: 64, items: { $ref: '#/components/schemas/TraceCase' } }
+        limited:
+          type: boolean
+          description: Additional case or notice rows exceeded the combined 64-row limit.
+        checked_at: { type: string, format: date-time }
+        source_checked_at: { type: string, format: date-time }
+        source_ok_at: { type: string, format: date-time }
+        lag_ms: { type: integer, format: int64, minimum: 0 }
+        source_state: { type: string }
+        service_dropped:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Dropped notification count for the service across all events.
+    Event:
+      type: object
+      required: [id, workspace, source, host, kind, schema, ts, observed, ingested, attrs]
+      properties:
+        id: { type: string }
+        workspace: { type: string }
+        source: { type: string }
+        host: { type: string }
+        kind: { type: string }
+        schema: { type: integer }
+        ts: { type: string, format: date-time }
+        observed: { type: string }
+        ingested: { type: string, format: date-time }
+        attrs: { type: object }
+    Cases:
+      type: object
+      required: [cases, total]
+      properties:
+        cases: { type: [array, 'null'], items: { $ref: '#/components/schemas/Incident' } }
+        total: { type: integer, minimum: 0 }
+        next: { $ref: '#/components/schemas/Digest' }
+    Incident:
+      type: object
+      required:
+        - id
+        - service
+        - rule
+        - route
+        - severity
+        - confidence
+        - status
+        - reason
+        - next
+        - count
+        - truncated
+        - example
+      properties:
+        id: { $ref: '#/components/schemas/CaseID' }
+        service: { $ref: '#/components/schemas/Slug' }
+        rule: { type: string }
+        route: { type: string }
+        severity: { type: string }
+        confidence: { type: string }
+        status: { type: string }
+        reason: { type: string }
+        next: { type: string }
+        count: { type: integer, minimum: 0 }
+        truncated: { type: boolean }
+        example: { type: boolean }
+        case: { type: object }
+    Analysis:
+      type: object
+      required:
+        - workspace
+        - service
+        - case_id
+        - version
+        - snapshot
+        - provider
+        - rule
+        - status
+        - training
+        - facts
+        - unknowns
+        - next
+      properties:
+        workspace: { type: string }
+        service: { $ref: '#/components/schemas/Slug' }
+        case_id: { $ref: '#/components/schemas/CaseID' }
+        version: { type: integer, minimum: 1 }
+        snapshot: { $ref: '#/components/schemas/Digest' }
+        provider: { type: string }
+        rule: { type: string }
+        status: { type: string }
+        training: { type: boolean }
+        facts: { type: [array, 'null'], items: { $ref: '#/components/schemas/Fact' } }
+        unknowns: { type: [array, 'null'], items: { type: string } }
+        next: { type: string }
+        focus: { type: string }
+        model: { type: string }
+        question: { type: string, enum: [lineage, contrast, gap, next] }
+        usage: { $ref: '#/components/schemas/SelectionUsage' }
+        api: { $ref: '#/components/schemas/APIReview' }
+    Fact:
+      type: object
+      required: [kind, count, event_ids]
+      properties:
+        kind: { type: string }
+        count: { type: integer, minimum: 0 }
+        event_ids: { type: [array, 'null'], items: { type: string } }
+    Regression:
+      type: object
+      required: [available, reason, rule, wrong_rule, snapshot, positive, negative]
+      properties:
+        available: { type: boolean }
+        reason: { type: string }
+        rule: { type: string }
+        wrong_rule: { type: string }
+        snapshot: { type: string }
+        positive: { type: integer, minimum: 0 }
+        negative: { type: integer, minimum: 0 }
+    SavedTest:
+      type: object
+      required: [test, passed]
+      properties:
+        test: { type: object }
+        passed: { type: boolean, const: true }
+    Report:
+      type: object
+      required:
+        - workspace
+        - service
+        - environment
+        - generated_at
+        - from
+        - to
+        - traffic
+        - open_cases
+        - sources
+        - history
+        - effect
+        - delivery_total
+        - deliveries
+        - limitations
+        - limitation_codes
+      properties:
+        workspace: { type: string }
+        service: { $ref: '#/components/schemas/Slug' }
+        environment: { $ref: '#/components/schemas/Slug' }
+        generated_at: { type: string, format: date-time }
+        from: { type: string, format: date-time }
+        to: { type: string, format: date-time }
+        traffic: { $ref: '#/components/schemas/Traffic' }
+        open_cases: { type: integer, minimum: 0 }
+        sources: { type: [array, 'null'], items: { type: object } }
+        incident: { type: object }
+        operation: { type: object }
+        availability: { $ref: '#/components/schemas/Availability' }
+        history: { type: [array, 'null'], items: { type: object } }
+        effect: { $ref: '#/components/schemas/Effect' }
+        delivery_total: { type: integer, minimum: 0 }
+        deliveries: { type: [array, 'null'], items: { type: object } }
+        limitations: { type: [array, 'null'], items: { type: string } }
+        limitation_codes: { type: [array, 'null'], items: { type: string } }
+        edge: { $ref: '#/components/schemas/EdgeSummary' }
+    ImportResult:
+      type: object
+      required: [accepted, duplicates, conflicts, invalid, issues]
+      properties:
+        accepted: { type: integer, minimum: 0 }
+        duplicates: { type: integer, minimum: 0 }
+        conflicts: { type: integer, minimum: 0 }
+        invalid: { type: integer, minimum: 0 }
+        issues: { type: [array, 'null'], items: { type: object } }
+    Rules:
+      type: object
+      required: [scoped, rules, tuning]
+      properties:
+        scoped: { type: boolean, const: true }
+        rules: { type: [array, 'null'], items: { type: object } }
+        tuning: { $ref: '#/components/schemas/Tuning' }
+    Tuning:
+      type: object
+      required: [min_denied, min_errors, revision, changed_at, actor, can_change]
+      properties:
+        min_denied: { type: integer, minimum: 4, maximum: 20 }
+        min_errors: { type: integer, minimum: 3, maximum: 20 }
+        revision: { $ref: '#/components/schemas/Digest' }
+        changed_at: { type: string }
+        actor: { type: string }
+        can_change: { type: boolean }
+    Storage:
+      type: object
+      required:
+        - workspace
+        - service
+        - profile
+        - manage
+        - records
+        - bytes
+        - workspace_records
+        - workspace_bytes
+        - max_records
+        - max_bytes
+        - disk
+        - reserve_bytes
+        - hours
+        - eligible
+        - protected
+        - expired
+        - paused
+      properties:
+        workspace: { type: string }
+        service: { $ref: '#/components/schemas/Slug' }
+        profile: { type: string, enum: [lite, team] }
+        manage: { type: boolean }
+        records: { type: integer, minimum: 0 }
+        bytes: { type: integer, minimum: 0 }
+        workspace_records: { type: integer, minimum: 0 }
+        workspace_bytes: { type: integer, minimum: 0 }
+        max_records: { type: integer, minimum: 1 }
+        max_bytes: { type: integer, minimum: 1 }
+        disk: { type: string }
+        reserve_bytes: { type: integer, minimum: 0 }
+        hours: { type: integer, enum: [0, 1, 24, 168, 720, 2160] }
+        eligible: { type: integer, minimum: 0 }
+        protected: { type: integer, minimum: 0 }
+        expired: { type: integer, minimum: 0 }
+        paused: { type: string }
+    RulesPreview:
+      type: object
+      required: [revision, min_denied, min_errors, preview_id, expires_at, observations, truncated, rows]
+      properties:
+        revision: { $ref: '#/components/schemas/Digest' }
+        min_denied: { type: integer, minimum: 4, maximum: 20 }
+        min_errors: { type: integer, minimum: 3, maximum: 20 }
+        preview_id: { $ref: '#/components/schemas/ShortID' }
+        expires_at: { type: string, format: date-time }
+        observations: { type: integer, minimum: 0 }
+        truncated: { type: boolean }
+        rows: { type: [array, 'null'], items: { type: object } }
+    RoutesPreview:
+      type: object
+      required: [service, environment, current, add, readers, preview_id, generated_at, expires_at]
+      properties:
+        service: { $ref: '#/components/schemas/Slug' }
+        environment: { $ref: '#/components/schemas/Slug' }
+        current:
+          {
+            type: array,
+            minItems: 1,
+            maxItems: 32,
+            uniqueItems: true,
+            items: { $ref: '#/components/schemas/Route' },
+          }
+        add:
+          {
+            type: array,
+            minItems: 1,
+            maxItems: 31,
+            uniqueItems: true,
+            items: { $ref: '#/components/schemas/Route' },
+          }
+        readers: { type: [array, 'null'], items: { type: object } }
+        preview_id: { $ref: '#/components/schemas/Digest' }
+        generated_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+    RetentionPreview:
+      type: object
+      required:
+        - workspace
+        - service
+        - hours
+        - preview_id
+        - expires_at
+        - cutoff
+        - eligible
+        - eligible_bytes
+        - protected
+        - batch_limit
+      properties:
+        workspace: { type: string }
+        service: { $ref: '#/components/schemas/Slug' }
+        hours: { type: integer, enum: [0, 1, 24, 168, 720, 2160] }
+        preview_id: { $ref: '#/components/schemas/Digest' }
+        expires_at: { type: string, format: date-time }
+        cutoff: { type: string }
+        eligible: { type: integer, minimum: 0 }
+        eligible_bytes: { type: integer, minimum: 0 }
+        protected: { type: integer, minimum: 0 }
+        batch_limit: { type: integer, minimum: 1 }
+    Notifications:
+      type: object
+      required:
+        - routes
+        - deliveries
+        - total
+        - matching
+        - accepted
+        - pending
+        - failed
+        - paused
+        - unavailable
+        - dropped
+        - next_before
+      properties:
+        routes: { type: [array, 'null'], items: { type: object } }
+        deliveries: { type: [array, 'null'], items: { type: object } }
+        total: { type: integer, minimum: 0 }
+        matching: { type: integer, minimum: 0 }
+        accepted: { type: integer, minimum: 0 }
+        pending: { type: integer, minimum: 0 }
+        failed: { type: integer, minimum: 0 }
+        paused: { type: integer, minimum: 0 }
+        unavailable: { type: integer, minimum: 0 }
+        dropped: { type: integer, minimum: 0 }
+        next_before: { type: string }
+    Receipt:
+      type: object
+      required: [id]
+      properties:
+        id: { $ref: '#/components/schemas/Digest' }
+    SampleResult:
+      type: object
+      required: [accepted, request_id]
+      properties:
+        accepted: { type: integer, minimum: 0 }
+        request_id: { type: string }
+    ExerciseResult:
+      type: object
+      required: [accepted, duplicates]
+      properties:
+        accepted: { type: integer, minimum: 0 }
+        duplicates: { type: integer, minimum: 0 }
+    Protection:
+      type: object
+      required:
+        - available
+        - reason
+        - profile
+        - route
+        - duration_seconds
+        - policy
+        - history
+        - preview
+        - effect
+        - can_propose
+        - can_approve
+        - can_cancel
+        - can_rollback
+      properties:
+        available: { type: boolean }
+        reason: { type: string }
+        profile: { type: string }
+        route: { type: string }
+        duration_seconds: { type: integer, minimum: 0 }
+        policy: { $ref: '#/components/schemas/Policy' }
+        proposal: { $ref: '#/components/schemas/Proposal' }
+        history: { type: [array, 'null'], items: { type: object } }
+        preview: { $ref: '#/components/schemas/Forecast' }
+        effect: { $ref: '#/components/schemas/Effect' }
+        can_propose: { type: boolean }
+        can_approve: { type: boolean }
+        can_cancel: { type: boolean }
+        can_rollback: { type: boolean }
+    Policy:
+      type: object
+      required: [mode, version, verified, controls]
+      properties:
+        mode: { type: string }
+        version: { type: string }
+        verified: { type: boolean }
+        operation_id: { type: string }
+        expires_at: { type: string, format: date-time }
+        last_verified_at: { type: string, format: date-time }
+        controls: { type: object }
+    Proposal:
+      type: object
+      required:
+        - id
+        - revision
+        - case_id
+        - service
+        - environment
+        - route
+        - profile
+        - duration_seconds
+        - policy_version
+        - evidence_version
+        - expires_at
+        - proposer
+        - approver
+        - operation_id
+        - status
+      properties:
+        id: { $ref: '#/components/schemas/ShortID' }
+        revision: { $ref: '#/components/schemas/Digest' }
+        case_id: { $ref: '#/components/schemas/CaseID' }
+        service: { $ref: '#/components/schemas/Slug' }
+        environment: { $ref: '#/components/schemas/Slug' }
+        route: { type: string }
+        profile: { type: string }
+        duration_seconds: { type: integer, minimum: 1 }
+        policy_version: { $ref: '#/components/schemas/Digest' }
+        evidence_version: { type: integer, minimum: 1 }
+        expires_at: { type: string, format: date-time }
+        proposer: { type: string }
+        approver: { type: string }
+        operation_id: { type: string }
+        status: { type: string }
+    Forecast:
+      type: object
+      required: [requests, observed, would_limit, enough, from, to]
+      properties:
+        requests: { type: integer, minimum: 0 }
+        observed: { type: integer, minimum: 0 }
+        would_limit: { type: integer, minimum: 0 }
+        enough: { type: boolean }
+        from: { type: string }
+        to: { type: string }
+    Effect:
+      type: object
+      required: [comparable, before, after, reason]
+      properties:
+        comparable: { type: boolean }
+        before: { $ref: '#/components/schemas/Measurement' }
+        after: { $ref: '#/components/schemas/Measurement' }
+        reason: { type: string }
+    Measurement:
+      type: object
+      required: [from, to, requests, orders, order_success, passed, limited, success, errors, p95_ms]
+      properties:
+        from: { type: string }
+        to: { type: string }
+        requests: { type: integer, minimum: 0 }
+        orders: { type: integer, minimum: 0 }
+        order_success: { type: integer, minimum: 0 }
+        passed: { type: integer, minimum: 0 }
+        limited: { type: integer, minimum: 0 }
+        success: { type: integer, minimum: 0 }
+        errors: { type: integer, minimum: 0 }
+        p95_ms: { type: number }
+    TargetSetting:
+      type: object
+      required: [receiver, channel, min_severity, enabled]
+      properties:
+        receiver: { $ref: '#/components/schemas/Slug' }
+        channel: { type: string, enum: [webhook] }
+        min_severity: { type: string, enum: [low, medium, high] }
+        enabled: { type: boolean }
+    NoticeRule:
+      type: object
+      required: [rule, severity, eligible]
+      properties:
+        rule: { type: string }
+        severity: { type: string, enum: [low, medium, high] }
+        eligible: { type: boolean }
+    NoticeExample:
+      type: object
+      required: [rule, severity, eligible, at, case_id, training, action, reason]
+      properties:
+        rule: { type: string }
+        severity: { type: string, enum: [low, medium, high] }
+        eligible: { type: boolean }
+        at: { type: string, format: date-time }
+        case_id: { $ref: '#/components/schemas/CaseID' }
+        training: { type: boolean }
+        action: { type: string, enum: [opened, recovered, updated, corrected] }
+        reason:
+          {
+            type: string,
+            enum:
+              [above_threshold, below_threshold, paused, prior_incident, no_prior_incident, update_only],
+          }
+    NoticePlan:
+      type: object
+      required:
+        - workspace
+        - service
+        - from
+        - to
+        - current
+        - proposed
+        - revision
+        - pending
+        - capacity
+        - waiting
+        - sending
+        - rules
+        - reviewed
+        - eligible
+        - training
+        - eligible_training
+        - truncated
+        - examples
+      properties:
+        workspace: { type: string }
+        service: { $ref: '#/components/schemas/Slug' }
+        from: { type: string, format: date-time }
+        to: { type: string, format: date-time }
+        current: { $ref: '#/components/schemas/TargetSetting' }
+        proposed: { $ref: '#/components/schemas/TargetSetting' }
+        revision: { $ref: '#/components/schemas/Digest' }
+        pending: { type: integer, minimum: 0 }
+        capacity: { type: integer, minimum: 1 }
+        waiting: { type: integer, minimum: 0 }
+        sending: { type: integer, minimum: 0 }
+        rules: { type: [array, 'null'], items: { $ref: '#/components/schemas/NoticeRule' } }
+        reviewed: { type: integer, minimum: 0 }
+        eligible: { type: integer, minimum: 0 }
+        training: { type: integer, minimum: 0 }
+        eligible_training: { type: integer, minimum: 0 }
+        truncated: { type: boolean }
+        examples: { type: [array, 'null'], items: { $ref: '#/components/schemas/NoticeExample' } }
+    Related:
+      type: object
+      required: [case_ids, total]
+      properties:
+        case_ids: { type: [array, 'null'], items: { $ref: '#/components/schemas/CaseID' } }
+        total: { type: integer, minimum: 0 }
+    Shift:
+      type: object
+      required: [workspace, environment, generated_at, from, to, services]
+      properties:
+        workspace: { type: string }
+        environment: { type: string }
+        generated_at: { type: string, format: date-time }
+        from: { type: string, format: date-time }
+        to: { type: string, format: date-time }
+        services: { type: [array, 'null'], items: { $ref: '#/components/schemas/ShiftService' } }
+    ShiftService:
+      type: object
+      required:
+        - service
+        - environment
+        - owner_set
+        - live_readers
+        - responding_readers
+        - readiness
+        - checked_at
+        - cases
+        - training
+      properties:
+        service: { $ref: '#/components/schemas/Slug' }
+        environment: { $ref: '#/components/schemas/Slug' }
+        owner_set: { type: boolean }
+        live_readers: { type: integer, minimum: 0 }
+        responding_readers: { type: integer, minimum: 0 }
+        readiness: { type: string }
+        checked_at: { type: string }
+        cases: { $ref: '#/components/schemas/ShiftQueue' }
+        training: { $ref: '#/components/schemas/ShiftQueue' }
+        latest: { $ref: '#/components/schemas/ShiftDecision' }
+    ShiftQueue:
+      type: object
+      required: [open, high, unassigned, pending, failed, unacknowledged, opened, corrected, recovered]
+      properties:
+        open: { type: integer, minimum: 0 }
+        high: { type: integer, minimum: 0 }
+        unassigned: { type: integer, minimum: 0 }
+        first_case_id: { $ref: '#/components/schemas/CaseID' }
+        pending: { type: integer, minimum: 0 }
+        failed: { type: integer, minimum: 0 }
+        unacknowledged: { type: integer, minimum: 0 }
+        opened: { type: integer, minimum: 0 }
+        corrected: { type: integer, minimum: 0 }
+        recovered: { type: integer, minimum: 0 }
+    ShiftDecision:
+      type: object
+      required: [case_id, status, created_at, training]
+      properties:
+        case_id: { $ref: '#/components/schemas/CaseID' }
+        status: { type: string }
+        created_at: { type: string, format: date-time }
+        training: { type: boolean }
+    SelectionUsage:
+      type: object
+      required: [model, input_tokens, output_tokens, elapsed_ms, cost]
+      properties:
+        model: { type: string }
+        input_tokens: { type: integer, minimum: 0 }
+        output_tokens: { type: integer, minimum: 0 }
+        elapsed_ms: { type: integer, minimum: 0 }
+        cost: { type: [number, 'null'] }
+    APIReview:
+      type: object
+      required: [route, partial, requests, deployments]
+      properties:
+        route: { $ref: '#/components/schemas/Route' }
+        partial: { type: boolean }
+        requests: { type: array, maxItems: 256, items: { $ref: '#/components/schemas/APIObservation' } }
+        deployments:
+          { type: array, maxItems: 256, items: { $ref: '#/components/schemas/APIDeployment' } }
+        comparison: { $ref: '#/components/schemas/APIComparison' }
+    APIObservation:
+      type: object
+      anyOf:
+        - required: [app_id]
+        - required: [proxy_id]
+      required: [ts, status, latency_ms]
+      properties:
+        ts: { type: string, format: date-time }
+        status: { type: integer, minimum: 100, maximum: 599 }
+        latency_ms: { type: number, minimum: 0, maximum: 86400000 }
+        proxy_id: { type: string, pattern: '^[0-9a-f]{32}:svc-[0-9a-f]{64}$' }
+        app_id: { type: string, pattern: '^[0-9a-f]{32}:svc-[0-9a-f]{64}$' }
+    APIDeployment:
+      type: object
+      required: [ts, event_id]
+      properties:
+        ts: { type: string, format: date-time }
+        event_id: { type: string, pattern: '^[0-9a-f]{32}:svc-[0-9a-f]{64}$' }
+    APIComparison:
+      type: object
+      anyOf:
+        - properties: { errors_met: { const: true } }
+        - required: [previous]
+          properties: { latency_met: { const: true } }
+      required: [end, current, errors_met, latency_met]
+      properties:
+        end: { type: string, format: date-time }
+        previous: { $ref: '#/components/schemas/APIMinute' }
+        current: { $ref: '#/components/schemas/APIMinute' }
+        errors_met: { type: boolean }
+        latency_met: { type: boolean }
+    APIMinute:
+      type: object
+      required: [requests, errors, p95_ms]
+      properties:
+        requests: { type: integer, minimum: 5, maximum: 8192 }
+        errors: { type: integer, minimum: 0 }
+        p95_ms: { type: number, minimum: 0, maximum: 86400000 }
+    EdgeSummary:
+      type: object
+      required: [decisions, by_action, by_source]
+      properties:
+        decisions: { type: integer, minimum: 0, maximum: 100000 }
+        by_action:
+          {
+            type: object,
+            propertyNames:
+              {
+                enum:
+                  [
+                    allow,
+                    block,
+                    bypass,
+                    challenge,
+                    challengebypassed,
+                    challengesolved,
+                    connectionclose,
+                    jschallenge,
+                    jschallengebypassed,
+                    jschallengesolved,
+                    log,
+                    managedchallenge,
+                    managedchallengebypassed,
+                    managedchallengeinteractivesolved,
+                    managedchallengenoninteractivesolved,
+                    precursorinterstitialpagebypassed,
+                    precursorinterstitialpageissued,
+                    precursorinterstitialpageissuancewithheld,
+                    precursorinterstitialpagesolved,
+                  ],
+              },
+            additionalProperties: { type: integer, minimum: 1, maximum: 100000 },
+          }
+        by_source:
+          {
+            type: object,
+            propertyNames:
+              {
+                enum:
+                  [
+                    apishield,
+                    apishieldschemavalidation,
+                    apishieldsequencemitigation,
+                    apishieldtokenvalidation,
+                    asn,
+                    bic,
+                    botfight,
+                    botmanagement,
+                    country,
+                    dlp,
+                    firewallcustom,
+                    firewallmanaged,
+                    firewallrules,
+                    hot,
+                    ip,
+                    iprange,
+                    l7ddos,
+                    ratelimit,
+                    securitylevel,
+                    uablock,
+                    validation,
+                    waf,
+                    zonelockdown,
+                  ],
+              },
+            additionalProperties: { type: integer, minimum: 1, maximum: 100000 },
+          }

@@ -72,6 +72,9 @@ func switchFileRule(tx *sql.Tx, w, rule string, f fileRule) error {
 // Legacy alerts used the workspace label A. The first switch saves its
 // original digest without rewriting any case, decision or saved evidence.
 func caseRule(tx *sql.Tx, w string, c model.Case) (string, error) {
+	if gatewayCase(c) {
+		return serviceAPIRuleA, nil
+	}
 	var text, digest string
 	if strings.HasPrefix(w, "stream-") {
 		if len(c.Alerts) == 0 {

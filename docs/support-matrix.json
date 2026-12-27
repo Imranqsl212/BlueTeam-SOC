@@ -223,10 +223,19 @@
         {
           "kind": "status_record",
           "path": "docs/STATUS.md"
+        },
+        {
+          "kind": "executable_check",
+          "path": "tests/browser/services.mjs"
+        },
+        {
+          "kind": "executable_check",
+          "path": "tests/browser/services-navigation.mjs"
         }
       ],
       "limitations": [
-        "Lite investigation and Fleet setup screens. Chromium, Firefox and WebKit with temporary profiles. Narrow windows and scaled layouts do not certify phones or Safari."
+        "Lite investigation and Fleet setup screens. Chromium, Firefox and WebKit with temporary profiles. Narrow windows and scaled layouts do not certify phones or Safari.",
+        "RC3 service journeys use Chromium on loopback with synthetic evidence and isolated roles. Separate responsive checks use browser viewports."
       ]
     },
     {
@@ -423,10 +432,15 @@
         {
           "kind": "status_record",
           "path": "docs/STATUS.md"
+        },
+        {
+          "kind": "executable_check",
+          "path": "tests/protection/verify.mjs"
         }
       ],
       "limitations": [
-        "Signed checksum list only. The application has no Developer ID signature or Apple notarization."
+        "Signed checksum list only. The application has no Developer ID signature or Apple notarization.",
+        "Private RC3 rehearsals cover offline setup, a restored RC2 fixture and paired service imports. The separately configured gateway runs only in the synthetic lab."
       ]
     },
     {
@@ -608,11 +622,24 @@
         {
           "kind": "status_record",
           "path": "docs/STATUS.md"
+        },
+        {
+          "kind": "executable_check",
+          "path": "tests/teamdemo/services.test.mjs"
+        },
+        {
+          "kind": "executable_check",
+          "path": "tests/teamdemo/services-edge.mjs"
+        },
+        {
+          "kind": "executable_check",
+          "path": "tests/teamdemo/services-handoff.mjs"
         }
       ],
       "limitations": [
         "Temporary PostgreSQL, four analyst roles and authenticated Fleet on a single trusted host. Check the dated run before relying on a newer build.",
-        "No internet-facing management console, organizational sign-on, multi-host failover or production capacity certification."
+        "No internet-facing management console, organizational sign-on, multi-host failover or production capacity certification.",
+        "RC3 uses isolated PostgreSQL and SQLite on one machine. Service recovery requires a separate checkpoint and the complete paired copies."
       ]
     },
     {
@@ -1213,10 +1240,19 @@
         {
           "kind": "status_record",
           "path": "docs/STATUS.md"
+        },
+        {
+          "kind": "executable_check",
+          "path": "tests/serviceinput/acceptance_linux_test.go"
+        },
+        {
+          "kind": "executable_check",
+          "path": "tests/serviceinput/guide_linux_test.go"
         }
       ],
       "limitations": [
-        "Two isolated Debian guests on a matching Ubuntu runner. Only the first device sampled processes with an explicit scope. The second reported health in Minimal. No host sampling."
+        "Two isolated Debian guests on a matching Ubuntu runner. Only the first device sampled processes with an explicit scope. The second reported health in Minimal. No host sampling.",
+        "RC3 tests in a native ARM64 guest cover consent, queues, restart and revocation. Local fixtures replace external infrastructure. No reboot or physical endpoint was tested."
       ]
     },
     {
@@ -1246,10 +1282,19 @@
         {
           "kind": "status_record",
           "path": "docs/STATUS.md"
+        },
+        {
+          "kind": "executable_check",
+          "path": "tests/serviceinput/acceptance_linux_test.go"
+        },
+        {
+          "kind": "executable_check",
+          "path": "tests/serviceinput/guide_linux_test.go"
         }
       ],
       "limitations": [
-        "Two isolated Debian guests on a matching Ubuntu runner. Only the first device sampled processes with an explicit scope. The second reported health in Minimal. No host sampling."
+        "Two isolated Debian guests on a matching Ubuntu runner. Only the first device sampled processes with an explicit scope. The second reported health in Minimal. No host sampling.",
+        "RC3 tests in a translated x64 process in an ARM64 guest cover consent, queues, restart and revocation. Local fixtures replace external infrastructure. No reboot or physical endpoint was tested."
       ]
     },
     {
@@ -1414,10 +1459,15 @@
         {
           "kind": "status_record",
           "path": "docs/STATUS.md"
+        },
+        {
+          "kind": "executable_check",
+          "path": "tests/serviceinput/acceptance_store_linux_test.go"
         }
       ],
       "limitations": [
-        "Two isolated Debian guests on a matching Ubuntu runner. Only the first device sampled processes with an explicit scope. The second reported health in Minimal. No host sampling."
+        "Two isolated Debian guests on a matching Ubuntu runner. Only the first device sampled processes with an explicit scope. The second reported health in Minimal. No host sampling.",
+        "RC3 checks in a native ARM64 guest exercise the separate Linux sampler with approved synthetic scope only. A process restart gives no evidence of automatic service startup at boot."
       ]
     },
     {
@@ -1447,10 +1497,15 @@
         {
           "kind": "status_record",
           "path": "docs/STATUS.md"
+        },
+        {
+          "kind": "executable_check",
+          "path": "tests/serviceinput/acceptance_store_linux_test.go"
         }
       ],
       "limitations": [
-        "Two isolated Debian guests on a matching Ubuntu runner. Only the first device sampled processes with an explicit scope. The second reported health in Minimal. No host sampling."
+        "Two isolated Debian guests on a matching Ubuntu runner. Only the first device sampled processes with an explicit scope. The second reported health in Minimal. No host sampling.",
+        "RC3 checks in a translated x64 process in an ARM64 guest exercise the separate Linux sampler with approved synthetic scope only. A process restart gives no evidence of automatic service startup at boot."
       ]
     },
     {
@@ -1591,10 +1646,19 @@
         {
           "kind": "status_record",
           "path": "docs/STATUS.md"
+        },
+        {
+          "kind": "executable_check",
+          "path": "tests/serviceinput/verify-agent.py"
+        },
+        {
+          "kind": "executable_check",
+          "path": "tests/servicevps/verify-site.py"
         }
       ],
       "limitations": [
-        "Unsigned endpoint install, verification and removal on a native runner. The endpoint is built separately and is absent from the published Lite packages."
+        "Unsigned endpoint install, verification and removal on a native runner. The endpoint is built separately and is absent from the published Lite packages.",
+        "Private RC3 node and single-site kits were exercised in a native ARM64 guest. No live deployment, package-manager integration or operating-system boot was tested."
       ]
     },
     {
@@ -1624,10 +1688,19 @@
         {
           "kind": "status_record",
           "path": "docs/STATUS.md"
+        },
+        {
+          "kind": "executable_check",
+          "path": "tests/serviceinput/verify-agent.py"
+        },
+        {
+          "kind": "executable_check",
+          "path": "tests/servicevps/verify-site.py"
         }
       ],
       "limitations": [
-        "Unsigned endpoint install, verification and removal on a native runner. The endpoint is built separately and is absent from the published Lite packages."
+        "Unsigned endpoint install, verification and removal on a native runner. The endpoint is built separately and is absent from the published Lite packages.",
+        "Private RC3 node and single-site kits were exercised in a translated x64 process in an ARM64 guest. No live deployment, package-manager integration or operating-system boot was tested."
       ]
     },
     {

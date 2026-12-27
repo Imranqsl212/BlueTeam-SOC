@@ -1,0 +1,240 @@
+#!/bin/sh
+# Optional Linux user service. The installer never invokes this launcher.
+# The enrolled agent retains its own exclusive writer locks, pause gate,
+# reliable queue, certificate renewal and response to revocation.
+set -eu
+umask 077
+PATH=/usr/bin:/bin
+LC_ALL=C
+export PATH LC_ALL
+unset CDPATH
+
+stop_with_error() {
+    printf '%s\n' "$1" >&2
+    exit 1
+}
+
+usage() {
+    stop_with_error 'Use review|status|pause|resume TOOLS STATE or start|restart|foreground TOOLS STATE --allow-health. For Custom use review TOOLS STATE --system-export FILE [--single-process PID], then start|restart|foreground TOOLS STATE --allow-system-export FILE [--allow-single-process PID].'
+}
+
+[ "$(uname -s)" = Linux ] && [ "$(id -u)" -ne 0 ] || stop_with_error 'Use an ordinary Linux account.'
+[ "$#" -ge 3 ] || usage
+action=$1
+log=
+process=
+case "$action:$#" in
+    status:3|pause:3|resume:3|review:3) ;;
+    start:4|restart:4|foreground:4) [ "$4" = --allow-health ] || usage ;;
+    review:5|review:7|start:5|start:7|restart:5|restart:7|foreground:5|foreground:7)
+        if [ "$action" = review ]; then
+            [ "$4" = --system-export ] || usage
+            [ "$#" -eq 5 ] || [ "$6" = --single-process ] || usage
+        else
+            [ "$4" = --allow-system-export ] || usage
+            [ "$#" -eq 5 ] || [ "$6" = --allow-single-process ] || usage
+        fi
+        log=$5
+        case "$log" in /*) ;; *) usage ;; esac
+        if [ "$#" -eq 7 ]; then
+            process=$7
+            case "$process" in ''|0*|*[!0-9]*) usage ;; esac
+        fi ;;
+    *) usage ;;
+esac
+
+kit=$(cd -P -- "$(dirname -- "$0")" && pwd)
+for dir in "$2" "$3"; do
+    [ -d "$dir" ] && [ ! -L "$dir" ] &&
+        [ "$(stat -c '%u:%a' -- "$dir")" = "$(id -u):700" ] ||
+        stop_with_error 'Select the private installed tools and enrolled device directories.'
+done
+tools=$(cd -P -- "$2" && pwd)
+state=$(cd -P -- "$3" && pwd)
+shift 3
+[ "$tools" != "$state" ] || stop_with_error 'Keep device state separate from the installed pair.'
+agent=$tools/bluesoc-agent
+"$kit/bluesoc-setup" verify -dir "$tools" >/dev/null
+
+# Pin the exact private export in the enrolled state on the first approved
+# Custom start. A replacement path or inode needs a newly reviewed source.
+# The Rust reader also checks file identity and its cursor on every poll.
+pin=$state/service-export.sha256
+check_export() {
+    parent=$(dirname -- "$log")
+    me=$(id -u)
+    [ -f "$log" ] && [ -r "$log" ] && [ ! -L "$log" ] &&
+        [ "$(realpath -e -- "$log")" = "$log" ] &&
+        [ "$(stat -c '%u:%a:%h' -- "$log")" = "$me:600:1" ] &&
+        [ "$(stat -c '%u:%a' -- "$parent")" = "$me:700" ] ||
+        stop_with_error 'Use one private export, mode 600, in an owned directory with mode 700. Use its absolute path without links.'
+    case "$log" in
+        "$tools"/*|"$kit"/*|"$state"/*) stop_with_error 'Keep the approved export outside the installation and device state.' ;;
+    esac
+    identity=$(stat -c '%d:%i' -- "$log")
+    signature=$(printf '%s\n%s\n' "$log" "$identity" | sha256sum)
+    if [ -e "$pin" ] || [ -L "$pin" ]; then
+        [ -f "$pin" ] && [ ! -L "$pin" ] &&
+            [ "$(stat -c '%u:%a:%h' -- "$pin")" = "$me:600:1" ] &&
+            [ "$(cat -- "$pin")" = "$signature" ] ||
+            stop_with_error 'The approved export changed. Keep the original state and review a new enrollment.'
+    elif [ "$action" = restart ] || [ -e "$state/collector/log.cursor" ]; then
+        stop_with_error 'Cannot verify the earlier export selection. Keep the existing state for review.'
+    fi
+}
+
+preview_selection() {
+    set -- run -state "$state" -dry-run
+    if [ -n "$log" ]; then
+        check_export
+        set -- "$@" -system-log "$log"
+    fi
+    if [ -n "$process" ]; then set -- "$@" -process-scope "single:$process"; fi
+    "$agent" "$@"
+}
+
+# An advisory directory lock distinguishes the supervisor from a one-off
+# process inspecting the queue. Never send a signal to a remembered PID.
+supervised() {
+    result=0
+    flock -n -E 73 "$state" true || result=$?
+    case "$result" in
+        0) return 1 ;;
+        73) return 0 ;;
+        *) stop_with_error 'Cannot determine supervisor state. Check local filesystem locking.' ;;
+    esac
+}
+
+read_queue() {
+    queue=$("$agent" queue -state "$state") || stop_with_error 'Cannot verify the local queue.'
+    case "$queue" in
+        *'"paused":false,'*) paused=no ;;
+        *'"paused":true,'*) paused=yes ;;
+        *) stop_with_error 'Cannot verify pause state.' ;;
+    esac
+    case "$queue" in
+        *'"approximate":false,'*) busy=no ;;
+        *'"approximate":true,'*) busy=yes ;;
+        *) stop_with_error 'Cannot verify writer state.' ;;
+    esac
+}
+
+# Queue pressure measures pending rows only. A full device can prevent the
+# receipt from being saved even when the logical queue is nearly empty.
+check_storage() {
+    free_blocks=
+    if [ -d "$state/collector" ] && [ ! -L "$state/collector" ]; then
+        free_blocks=$(stat -f -c '%a' -- "$state/collector" 2>/dev/null) || free_blocks=
+    fi
+    case "$free_blocks" in
+        0) echo 'storage=full Restore free space before retrying. Keep the device state and queue.' >&2 ;;
+        ''|*[!0-9]*) echo 'storage=unknown Check the private device filesystem.' >&2 ;;
+        *) return 0 ;;
+    esac
+    return 1
+}
+
+pause_service() {
+    "$agent" pause -state "$state"
+    count=0
+    while supervised; do
+        count=$((count + 1))
+        [ "$count" -le 60 ] || stop_with_error 'Pause requested. Supervisor stop unconfirmed.'
+        sleep 0.1
+    done
+}
+
+case "$action" in
+    review) preview_selection; exit 0 ;;
+    status)
+        if supervised; then echo 'supervisor=active'; else echo 'supervisor=inactive'; fi
+        check_storage || :
+        exec "$agent" queue -state "$state" ;;
+    pause) pause_service; exit 0 ;;
+    resume)
+        if supervised; then stop_with_error 'Pause the service first.'; fi
+        exec "$agent" resume -state "$state" ;;
+esac
+
+for tool in flock setpriv setsid nohup; do
+    command -v "$tool" >/dev/null || stop_with_error 'The service needs Linux util-linux and coreutils.'
+done
+preview=$(preview_selection)
+if [ -z "$log" ]; then
+    case "$preview" in
+        'Profile minimal on linux.'*) ;;
+        *) stop_with_error 'The --allow-health option supports Minimal only. Review a separate Custom enrollment for an approved export.' ;;
+    esac
+else
+    case "$preview" in
+        'Profile custom on linux.'*) ;;
+        *) stop_with_error 'An approved system export requires a Custom Linux enrollment.' ;;
+    esac
+fi
+if [ -n "$process" ]; then
+    kill -0 "$process" 2>/dev/null || stop_with_error 'The selected PID must be active and accessible to this account.'
+fi
+read_queue
+if [ "$paused" = yes ]; then
+    if [ "$action" = foreground ]; then echo 'Paused locally. Collection remains off.'; exit 0; fi
+    stop_with_error 'Paused locally. Use resume, review the selection and explicitly start again.'
+fi
+check_storage || exit 1
+
+if [ "$action" = foreground ]; then
+    exec 9<"$state"
+    flock -n 9 || stop_with_error 'A supervisor is already active or the device cannot be locked.'
+    [ "$busy" = no ] || stop_with_error 'An agent or collector is already using this device.'
+    set -- run -state "$state"
+    if [ -n "$log" ]; then
+        check_export
+        if [ ! -e "$pin" ]; then
+            (set -C; printf '%s\n' "$signature" > "$pin") || stop_with_error 'Cannot pin this export to the enrolled device.'
+        fi
+        set -- "$@" -system-log "$log"
+    fi
+    if [ -n "$process" ]; then set -- "$@" -process-scope "single:$process"; fi
+    # The kernel requests a graceful agent stop if the supervisor disappears.
+    # A clean stop, local pause, configuration error or revoked device ends
+    # the loop. Only an abnormal signal permits up to two bounded restarts.
+    trap 'exit 0' TERM INT
+    attempts=0
+    while :; do
+        read_queue
+        [ "$paused" = no ] || exit 0
+        result=0
+        if [ -n "$log" ]; then check_export; fi
+        setpriv --pdeathsig TERM "$agent" "$@" 9<&- &
+        wait "$!" || result=$?
+        [ "$result" -gt 128 ] || exit "$result"
+        # Never reattach to a possibly reused PID on an automatic restart.
+        [ -z "$process" ] || stop_with_error 'Review the selected process before starting again.'
+        attempts=$((attempts + 1))
+        [ "$attempts" -le 2 ] || stop_with_error 'Repeated unexpected agent stops. Review the device before a new start.'
+        echo 'Agent terminated unexpectedly. Rechecking the local pause gate before restarting.' >&2
+        sleep 2 9<&-
+    done
+fi
+
+if [ "$action" = restart ]; then
+    supervised || stop_with_error 'No active service. Review the device before a new start.'
+    pause_service
+    "$agent" resume -state "$state" >/dev/null
+    read_queue
+fi
+if supervised || [ "$busy" = yes ]; then
+    stop_with_error 'A service or agent is already active.'
+fi
+nohup setsid "$kit/bluesoc-service" foreground "$tools" "$state" "$@" </dev/null >/dev/null 2>&1 &
+owner=$!
+count=0
+while kill -0 "$owner" 2>/dev/null && [ "$count" -lt 80 ]; do
+    read_queue
+    if [ "$busy" = yes ] && supervised; then
+        echo 'Local service started. Confirm a fresh health record in Fleet.'
+        exit 0
+    fi
+    count=$((count + 1))
+    sleep 0.1
+done
+stop_with_error 'Start unconfirmed. Inspect status and Fleet, then pause before retrying.'

@@ -30,6 +30,12 @@ func TestNeedsDisclosureReauthorization(t *testing.T) {
 		{http.MethodPost, "/api/v1/bundles/inspect", "", true},
 		{http.MethodPost, "/api/v1/tests/regression/run", "", true},
 		{http.MethodPost, "/api/v1/library", "", false},
+		{http.MethodPost, "/api/v1/services/shop/routes/preview", "", true},
+		{http.MethodPost, "/api/v1/services/shop/routes/apply", "", false},
+		{http.MethodPost, "/api/v1/services/shop/storage/preview", "", true},
+		{http.MethodPost, "/api/v1/services/shop/notifications/preview", "", true},
+		{http.MethodPost, "/api/v1/services/shop/notifications/configure", "", false},
+		{http.MethodPost, "/api/v1/services/shop/rules/preview", "", true},
 		{http.MethodPost, "/api/v1/bundles/open", "", false},
 		{http.MethodPost, "/api/v1/assist", `{"op":"inspect","case_id":"case-1","version":1}`, true},
 		{http.MethodPost, "/api/v1/assist", `{"op":"prepare","case_id":"case-1","version":1,"id":"run-1","snapshot":"s","target":"h","condition":"reviewed","action":"ticket"}`, false},
@@ -178,5 +184,46 @@ func TestTeamHTTPMutationDoesNotBecomeDenialAfterCommit(t *testing.T) {
 	}
 	if saved != 1 {
 		t.Fatalf("mutation response succeeded but committed row count is %d", saved)
+	}
+}
+func TestTeamHTTPVerifiedRoleOnSession(t *testing.T) {
+	for _, v := range []struct {
+		policy, grant string
+		revokeAt      int32
+		status        int
+	}{
+		{"analyst", "analyst", 0, 200},
+		{"viewer", "viewer", 0, 200},
+		{"approver", "approver", 0, 200},
+		{"admin", "admin", 0, 200},
+		{"analyst", "viewer", 0, 403},
+		{"analyst", "analyst", 2, 403},
+	} {
+		t.Run(v.policy+"-"+v.grant, func(t *testing.T) {
+			store := snapshotFixture(t, filepath.Join(t.TempDir(), "session.db"))
+			defer store.DB.Close()
+			grant := &revocationTeamDB{role: v.grant, revokeAt: v.revokeAt}
+			store.teamDB = sql.OpenDB(revocationConnector{db: grant})
+			defer store.teamDB.Close()
+			token := strings.Repeat("b", 64)
+			policy := revocationPolicy(t, token, v.policy, Demo)
+			handler := policy.Wrap(store.Handler("blue.test", http.NotFoundHandler()))
+			req := httptest.NewRequest(http.MethodGet, "http://blue.test/api/v1/session", nil)
+			req.Header.Set("X-Workspace", Demo)
+			req.Header.Set("Authorization", "Bearer "+token)
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			var out map[string]string
+			if rec.Code != v.status || json.Unmarshal(rec.Body.Bytes(), &out) != nil {
+				t.Fatalf("unexpected session response %d", rec.Code)
+			}
+			if v.status == 200 {
+				if len(out) != 3 || out["actor"] != "live-reviewer" || out["workspace"] != Demo || out["role"] != v.grant || grant.checks.Load() != 2 {
+					t.Fatal("session omitted or did not re-verify active grant")
+				}
+			} else if out["actor"] != "" || out["role"] != "" || out["workspace"] != "" {
+				t.Fatal("revoked session returned its identity")
+			}
+		})
 	}
 }

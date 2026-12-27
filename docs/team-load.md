@@ -47,6 +47,19 @@ The last of those three runs failed the five-second dispatch deadline at 2,104.7
 
 Other local build and browser work overlapped the third trial on 21 December. The impact on timing is unknown. None of the three attempts completed full hour acceptance. The detailed measurements below describe earlier development builds.
 
+## Bounded grant reads and pinned pages
+
+In a later run on the same date, both fixed-duration profiles passed all 13 criteria on 21 December 2026. Private source revision `7bef898468a27c476bca8b369da0c88425adaecd` produced driver SHA-256 `f593db5091c3bbad0a0da69ce3b6ca24d4cb4adf0fadd62ad409966ce6d9037e`. The application used macOS ARM64, 8 GiB RAM, Go 1.26.4 and local PostgreSQL. The same executable ran the profiles in sequence. Both plans matched the preceding build's workload, limits and disk floor, including three senders, nine pooled connections and the five-second dispatch deadline.
+
+| Profile | On-time events + health | Analyst actions / edits | Verified SSE frames | Dispatch peak | Receipt p95 | SSE p95 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 600 s | 60,000 + 5,000 | 2,000 / 100 | 195,000 | 38.635 ms | 10.763 ms | 240.961 ms |
+| 3,600 s | 360,000 + 30,000 | 12,000 / 600 | 1,170,000 | 1,085.697 ms | 13.679 ms | 240.909 ms |
+
+The driver verified ordered records, source hashes and commit clocks. An independent receipt check matched all workspace and subscriber counts and sequence digests. All 60 subscriptions finished without duplicates or missing frames. PostgreSQL and SQLite agreed on all 65,000 and 390,000 acknowledged IDs before and after restarting all 20 application projections and receivers. PostgreSQL stayed up. All temporary stores were removed. The network receipt SHA-256 is `7964a56271d65712819831f21fd1e73044bf2094af3c47088f722789c8d42dcb`. The hour receipt SHA-256 is `a537213776c5cb6d0f67801a3e5299dcbf56e42f89f71c5d2974985e1efcb40b`.
+
+The PostgreSQL pool recorded zero acquisition waits in both delivery windows. In the last complete minute of the hour, 53,612 role reads waited an average of 100.30 µs for admission. The journal trace had 2,120 page reads with zero redundant head lookups. See the [paired comparison](#connection-availability-during-the-3504-interval) for the latency trade-off. These results cover a single host and a workload dominated by connection checks. The hour included 359,980 connection checks, 20 process starts and 30,000 health records. A process-heavy workload with out-of-order delivery needs a separate measurement.
+
 ## Investigating the dispatch limit
 
 The earlier `ac1a618` hour stopped during delivery. The dispatcher checks the oldest waiting start, including when the preceding request for the same workspace is still active. The worker checks the same five-second limit after preparation. Only a successful send releases that workspace for its next request. In the old receipt, workspace 0 had 27,421 successful batches and one additional started batch. The corresponding zero-based plan indices were 115,107 (last success), 115,112 (started without a receipt) and 115,116 (still queued). The last batch could not have reached the worker check. Its start was due at 3,258.000 s. The queue check fired between 3,263.000 s and the sender join at 3,263.002005 s. The old receipt did not timestamp the failure separately.
@@ -63,9 +76,13 @@ The old SSE deficit against 353,285 receipts was 163 frames. Workspace 0 lacked 
 
 ### Separating PostgreSQL pool acquisition and statement time
 
-For one batch, read the receiver spans on the driver clock. The append transaction separates `postgres_checkout`, `postgres_begin`, the locking head query, duplicate check, insert, head update and commit. The journal head read, ordered row read and unchanged-case publication each use a separate connection acquisition. Pair `journal_head_checkout`, `journal_rows_checkout` and `advance_checkout` with their corresponding `_sql` spans. A full case publication records its own checkout, begin and commit. Client statement time includes protocol, server work, locks, scanning and validation. Overlapping parent spans must not be summed.
+For one batch, read the receiver spans on the driver clock. The append transaction separates `postgres_checkout`, `postgres_begin`, the locking head query, duplicate check, insert, head update and commit. The ordered page read uses the committed append position. Startup validates the stored prefix against a single observed journal head. Both paths avoid another head lookup per page, so absent `journal_head_checkout` and `journal_head_sql` spans mean no standalone lookup occurred. Pair `journal_rows_checkout` and `advance_checkout` with their corresponding `_sql` spans. A full case publication records its own checkout, begin and commit. Client statement time includes protocol, server work, locks, scanning and validation. Overlapping parent spans must not be summed.
 
-The bounded `role_trace` counts standalone role lookups across workspaces by completion second, with aggregate and maximum time acquiring and using a connection. The same HTTP request can have concurrent readers. Every SSE poll, enqueue and disclosure still checks current authorization. A standalone read executes the locking query in its implicit PostgreSQL transaction. Decision reads and writes retain their explicit transaction and hold the grant lock through the protected work.
+Standalone role reads share a limit per PostgreSQL pool. With at least two slots they leave one third of the pool, rounded down with a minimum of one slot, available to other work. The nine-connection test pool permits six simultaneous standalone reads. The four-connection CLI pool permits three. Unbounded and single-connection pools keep their existing behavior.
+
+The bounded `role_trace` counts standalone role lookups by completion second. It reports time waiting for admission (`admission_us`), acquiring a connection (`checkout_us`) and using it (`after_checkout_us`), including peaks. Add both waiting times when comparing role latency across builds. The same HTTP request can have concurrent readers. Every SSE poll, enqueue and disclosure still checks current authorization. A standalone read executes the locking query in its implicit PostgreSQL transaction. Decision reads and writes retain their explicit transaction and hold the grant lock through the protected work.
+
+For the 35:04 stop, run `BLUE_SOC_TEAMLOAD_ADMISSION_REPLAY=1 go test -p 2 -tags capacity -count=1 -timeout=10m -run '^TestAdmissionReplay$' -v ./tests/teamload` in isolation. This seeds 221,000 rows and exercises [2040, 2160) across a heartbeat boundary with the same sender count and deadline. It is a diagnostic with a populated fixture. Only the full profiles count toward acceptance.
 
 To replay [1800, 1860), set `BLUE_SOC_TEAMLOAD_QUEUE_REPLAY=1` and use `go test -p 2 -tags capacity -count=1 -timeout=10m -run '^TestQueueReplay$' -v ./tests/teamload`. The same private report option below applies. The fixture seeds 195,000 records, including 72,750 in workspace 0, and restores prior edits. Diagnostic replays sample aggregate PostgreSQL activity once a second using the existing pool only when at least two connections are idle. These samples exclude the observer and omit SQL text, credentials and payloads. Missing samples do not establish that the database was idle. The timed network and soak profiles never issue these diagnostic queries.
 
@@ -74,6 +91,43 @@ To replay [1800, 1860), set `BLUE_SOC_TEAMLOAD_QUEUE_REPLAY=1` and use `go test 
 Run `BLUE_SOC_TEAMLOAD_HOT_REPLAY=1 go test -p 2 -tags capacity -count=1 -timeout=10m -run '^TestHotReplay$' -v ./tests/teamload` on the disposable host. For a private JSON report, set `BLUE_SOC_TEAMLOAD_HOT_REPORT` to a new absolute filename in a private directory. This test preloads the scheduled 351,000 rows, catches up the SQLite projections, reconstructs prior edits and resumes all 60 readers at their cursors. It measures [3240, 3300) at the original cadence. Prior read traffic, cache state, device timing and checkpoint history are not reproduced. It never substitutes for either timed profile.
 
 The live Team projection now indexes `events(w)`. SQLite orders equal keys by rowid, allowing an ordered seek for each SSE cursor and a reverse seek for the dashboard. Setup installs the index on both fresh and populated projections without rewriting cursor positions or event data. Existing projections require extra disk space and a one-time index build at setup.
+
+## Connection availability during the 35:04 interval
+
+The 120-second diagnostic covered [2040, 2160) with 221,000 synthetic rows already projected, including 82,450 in workspace 0. Each trial accepted 12,000 events and 1,000 health rows in 4,240 batches, completed 400 interactions and validated 39,000 frames on 60 streams. The earlier five-second dispatch failure did not reproduce in this window. The diagnostic cannot recreate the machine's preceding 34 minutes.
+
+| Build in execution order | Fixture setup, s | Pool waits | Cumulative pool wait, s | Receipt p50 / p95, ms | Peak dispatch delay, ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `60e45bd` during other local work | 342.623 | 6,907 | 18.211 | 12.259 / 42.055 | 274.224 |
+| `7bef898` | 56.369 | 0 | 0 | 7.469 / 13.408 | 37.825 |
+| `60e45bd` repeated immediately afterwards | 55.606 | 22,564 | 10.902 | 7.579 / 10.487 | 28.158 |
+
+The last two setups were closest in duration. Their final-minute traces each contained 2,120 deliveries. The updated projection eliminated all 2,120 additional head lookups and reduced mean journal page time from 0.335 to 0.239 ms. Mean standalone role wait was 116.16 µs before admission and 0.07 µs at pool checkout on the new build, versus 77.20 µs at checkout with unrestricted admission. The limit keeps connections available to other work. It moved some waiting to standalone grant readers. The higher p95 receipt time in this pair prevents a general latency improvement claim. The two-minute diagnostic provides no credit toward the full timed profiles.
+
+## PostgreSQL waits and journal retest
+
+On 21 December 2026 the minute-30 diagnostic replay started with 195,000 synthetic records and repeated 6,000 events, 500 health rows and 200 analyst actions. Three concurrent journal inserts took 1,949.597, 1,903.185 and 1,857.174 ms. Their individual batches spent at most 0.005 ms acquiring PostgreSQL connections in total. During the overlap, six connections were idle and the observer counted one `IO/DataFileExtend` and two `Lock/extend` waits. Workspace 17 batch 65397 waited 1,415.133 ms to start and took 9.206 ms to finish. The older timed stop at batch 63913 had no such wait samples.
+
+| Diagnostic setup | Mean connection use per standalone role check, µs | Maximum journal INSERT, ms | Maximum workspace 17 dispatch lag, ms |
+| --- | ---: | ---: | ---: |
+| Explicit role transaction, one journal | 376.039 | 1,949.597 | 1,415.133 |
+| Single locking role statement, one journal | 244.239 | 505.639 | 151.990 |
+| Single locking role statement, partitioned journal | 246.862 | 16.470 | 3.157 |
+
+New journals use 16 hash partitions by workspace. Workspaces can still share a partition. Existing tables retain their layout. No diagnostic replay crossed five seconds. These single-run maxima cannot establish the exact cause of the earlier deadline or predict sustained capacity.
+
+Both local profiles used snapshot `60e45bd9a03fd69826995df28bd6d12479191553` and driver SHA-256 `120fbe31fb3adec8c5954083ef356a858a9417a92950e4ba3e79fce787c99b54` on macOS ARM64 with Go 1.26.4 and PostgreSQL 14.18. Workload, three senders, delivery order, transaction guarantees, dispatch limit and all criteria were unchanged.
+
+| Profile | Delivery, s | On-time events + health | Validated SSE / full plan | Receipt / SSE p95, ms |
+| --- | ---: | ---: | ---: | ---: |
+| 600 s PASS | 599.962 | 60,000 + 5,000 | 195,000 / 195,000 | 11.726 / 240.899 |
+| 3,600 s FAIL | 2,104.762 | 209,972 + 17,498 | 682,410 / 1,170,000 | 34.701 / 244.473 |
+
+The network trial passed 13/13 criteria with a maximum dispatch lag of 163.305 ms, all 60 subscriptions, 2,000 analyst actions, 100 edits, full store reconciliation and 20 restarts.
+
+The hour stopped at 2,104.750085 s. Workspace 15 batch 74192 had waited 5,000.085 ms without assignment. The queue grew from one due batch at 2,095 s to 178. The three senders completed 59 batches during the failed batch's wait while another 179 became due. PostgreSQL checkout and client statement spans occupied 31.62% and 34.02% of available sender time respectively. Slowdowns affected multiple stages and workspaces. The timed trial has no database wait-event samples. Local cache cleanup during minutes 27–29 and other local activity limit attribution to a particular host resource.
+
+At the stop, readers lacked 32 of 682,401 expected frames. One more response during shutdown added nine expected frames. All 60 subscriptions caught up within 355.197 ms of failure with no observed duplicate, foreign, invalid or reordered frames. All 227,470 confirmed IDs matched both stores before and after restart. Three additional unacknowledged rows in workspace 14 reached SQLite on restart. Full byte, order and clock reconciliation remained incomplete. Cleanup succeeded for both profiles.
 
 ## Dispatch retest on 21 December 2026
 

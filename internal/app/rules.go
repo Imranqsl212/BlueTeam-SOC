@@ -83,7 +83,7 @@ func preview(tx *sql.Tx, w, id, text string) (Preview, []model.Event, error) {
 	if err != nil {
 		return p, nil, err
 	}
-	if strings.HasPrefix(w, "stream-") {
+	if strings.HasPrefix(w, "stream-") || gatewayCase(c) {
 		p.BaseRule = a
 	}
 	base, err := detect.Parse(a)

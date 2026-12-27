@@ -1,6 +1,6 @@
 # Local reader profiles v1
 
-All six readers consume operator-provided text, with one record per line. Only the original synthetic examples, such as the [Sysmon fixture](testdata/sysmon.jsonl), have been exercised. No service is contacted. These profiles cover specific projections, and broader exporter compatibility remains unverified.
+All seven readers consume operator-provided text, with one record per line. Only the original synthetic examples, such as the [Sysmon fixture](testdata/sysmon.jsonl), have been exercised. No service is contacted. These profiles cover specific projections, and broader exporter compatibility remains unverified.
 
 | Format | Example | Observed behavior |
 | --- | --- | --- |
@@ -10,6 +10,9 @@ All six readers consume operator-provided text, with one record per line. Only t
 | `zeek` | [Zeek conn](testdata/zeek.jsonl) | Two network observations, including an IPv6 row and nanosecond precision. |
 | `suricata` | [EVE alerts](testdata/suricata.jsonl) | Two alert records with a shared flow ID and separate event IDs. |
 | `cloudtrail` | [Management events](testdata/cloudtrail.jsonl) | Two API records with user and role identities. One carries an explicit error code. |
+| `endpoint` | [Blue SOC process observation](testdata/endpoint.jsonl) | One schema-1 process start with an explicit host alias and process identity. The file is already exported. No host agent starts. |
+
+For a restart and cursor check against an unpacked Lite executable, see [the connector test](../../docs/connector.md#check-an-unpacked-lite-binary-on-practice-files).
 
 ## Windows process creation
 

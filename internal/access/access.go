@@ -267,6 +267,12 @@ func permitted(role string, r *http.Request) bool {
 	parts := strings.Split(path, "/")
 	switch r.Method {
 	case http.MethodGet:
+		if parts[0] == "rule-impact" {
+			return (role == "analyst" || role == "approver") && len(parts) <= 2
+		}
+		if parts[0] == "services" {
+			return true // The service handler validates the exact scoped resource.
+		}
 		switch path {
 		case "providers", "analyst":
 			return role == "analyst" || role == "approver"
@@ -277,6 +283,35 @@ func permitted(role string, r *http.Request) bool {
 	case http.MethodPatch:
 		return role == "analyst" && len(parts) == 2 && parts[0] == "cases" && name.MatchString(parts[1])
 	case http.MethodPost:
+		if parts[0] == "rule-impact" {
+			return role == "analyst" && (len(parts) == 1 || len(parts) == 3 && parts[2] == "submit") ||
+				role == "approver" && len(parts) == 3 && (parts[2] == "activate" || parts[2] == "reject")
+		}
+		if len(parts) == 4 && parts[0] == "services" && parts[2] == "trace" && parts[3] == "read" {
+			// This only confirms an already authorized SSE frame in memory.
+			// It cannot acknowledge a notification or change a case.
+			return true
+		}
+		if len(parts) == 5 && parts[0] == "services" && parts[2] == "cases" && parts[4] == "analysis" {
+			return role == "analyst" || role == "approver"
+		}
+		if len(parts) == 5 && parts[0] == "services" && parts[2] == "cases" && parts[4] == "regression" {
+			return role == "analyst"
+		}
+		if len(parts) == 4 && parts[0] == "services" && parts[2] == "protection" {
+			switch parts[3] {
+			case "propose":
+				return role == "analyst"
+			case "approve", "rollback":
+				return role == "approver"
+			case "cancel":
+				return role == "analyst" || role == "approver"
+			}
+			return false
+		}
+		if len(parts) == 4 && parts[0] == "services" && parts[2] == "notifications" && parts[3] == "acknowledge" {
+			return role == "analyst" || role == "approver"
+		}
 		if path == "questions" || path == "questions/model" || path == "providers/test" || path == "providers/compare" || path == "providers/stream" || path == "providers/defaults" || path == "analyst/run" {
 			return role == "analyst" || role == "approver"
 		}

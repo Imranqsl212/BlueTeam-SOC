@@ -1,0 +1,3 @@
+{"Kind":"firewall","Datetime":1773140400000000001,"Source":"waf","Action":"block","MatchIndex":0,"RayID":"0123456789abcdef","ClientIP":"192.0.2.17","ClientRequestHost":"omit.invalid","ClientRequestPath":"/OMIT","ClientRequestQuery":"person=OMIT","ClientRequestUserAgent":"OMIT","ZoneName":"omit.invalid","Metadata":{"synthetic":"OMIT"}}
+{"Kind":"firewall","Datetime":1773140400000000002,"Source":"waf","Action":"block","MatchIndex":0,"RayID":"0123456789abcdef"}
+{"Kind":"firewall","Datetime":"2026-03-10T12:00:00.000000001+01:00","Source":"ratelimit","Action":"log","MatchIndex":1,"RayID":"0123456789abcdef"}

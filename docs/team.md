@@ -42,6 +42,12 @@ Install the [ordinary build dependencies](quickstart/README.md) first. Add one c
 4. To resolve a concurrent edit, choose **Refresh case**. The tab reads the latest revision and restores the committed owner and disposition. It retains your unsaved note in memory. Review it before submitting again. Reloading the page or choosing **Lock** clears the token and unsaved draft.
 5. In another terminal, run `make team-stop` and wait for the launcher to finish. Start again with the same command and credentials to resume. For maintenance, see [paired recovery](team-recovery.md).
 
+### Review a service monitor with a colleague
+
+Use an isolated [Team Services workspace](team-services.md) with both grants and an eligible service case. The ordinary demo workspace is static. The analyst saves a required example, opens **Compare rules**, checks a change and submits the passing report. In a different browser context the approver opens **Tests**, reads both revisions and each saved check, then declines or separately confirms. A rejection needs a new check. The analyst's own account and an administrator cannot provide the second decision.
+
+The decision binds the draft, live filter, evidence, test inventory, case version and relevant grants. A newer check by this author for this case supersedes an older pending proposal. Grant changes can also require rechecking. Confirmation applies to future committed positions for this service and rule ID. Review other routes covered by the same ID first. It does not modify a traffic rule or send a notification. See [scope and limits](rule-impact.md).
+
 ## Administer a workspace
 
 Use `admin.token` in a separate tab and open **Data → Team administration**. Confirm the displayed workspace.

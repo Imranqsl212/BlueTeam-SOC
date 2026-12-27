@@ -139,6 +139,18 @@ func TestFileRuleSwitch(t *testing.T) {
 		return p
 	}
 	before := preview()
+	// A normal promotion is an isolated experiment and must leave the cursor on A.
+	plan := filePlan(t, s, w, b)
+	var copyPlan filePreview
+	fileAPI(t, s, w, "POST", "revisions", obj{"rule": b, "activate": true, "snapshot": plan.Snapshot}, plan.Digest, 200, &copyPlan)
+	if copyPlan.Workspace == "" || copyPlan.Workspace == w {
+		t.Fatal("missing experiment copy")
+	}
+	read(copyPlan.Workspace, b, 1, 0)
+	read(w, a, 1, 1)
+	switchPlan(t, s, w, b, plan, 200)
+	// Freeze this historical expectation after switching. Saving it before
+	// promotion now vetoes B, covered in TestImpactFileProtectsMarkedEvent.
 	var saved Test
 	fileAPI(t, s, w, "POST", "tests", obj{"case_id": stored.ID, "rule": a, "snapshot": before.Base.Snapshot, "positive": stored.EventIDs}, "", 200, &saved)
 	bundle := func() string {
@@ -162,16 +174,6 @@ func TestFileRuleSwitch(t *testing.T) {
 			t.Fatal("old evidence, decision or rule changed", h)
 		}
 	}
-	// A normal promotion is an isolated experiment and must leave the cursor on A.
-	plan := filePlan(t, s, w, b)
-	var copyPlan filePreview
-	fileAPI(t, s, w, "POST", "revisions", obj{"rule": b, "activate": true, "snapshot": plan.Snapshot}, plan.Digest, 200, &copyPlan)
-	if copyPlan.Workspace == "" || copyPlan.Workspace == w {
-		t.Fatal("missing experiment copy")
-	}
-	read(copyPlan.Workspace, b, 1, 0)
-	read(w, a, 1, 1)
-	switchPlan(t, s, w, b, plan, 200)
 	next := func(line, accepted, duplicates int) {
 		t.Helper()
 		r := syncPage(t, s, path, 1, true)

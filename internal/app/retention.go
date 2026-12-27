@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"strings"
+
+	"bluesoc/internal/serviceid"
 )
 
 // These are the only SQL identifiers used by retention. Keep child tables
@@ -33,12 +35,12 @@ func (s *Store) Retention(ctx context.Context, w, confirm string) (any, error) {
 	}
 	report := retentionReport{Workspace: w, Counts: make(map[string]int64)}
 	err := s.transaction(ctx, func(tx *sql.Tx) error {
-		var exists bool
-		if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM spaces WHERE w=?)", w).Scan(&exists); err != nil {
+		var source string
+		if err := tx.QueryRowContext(ctx, "SELECT source FROM spaces WHERE w=?", w).Scan(&source); err != nil {
 			return err
 		}
-		if !exists {
-			return sql.ErrNoRows
+		if source == serviceid.Source && serviceid.Workspace(w) {
+			return errors.New("the workspace purge cannot remove a service journal, use the scoped service storage review")
 		}
 		if err := retentionIntegrity(ctx, tx); err != nil {
 			return err

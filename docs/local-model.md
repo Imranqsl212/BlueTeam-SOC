@@ -6,8 +6,9 @@ Blue SOC Lite and Team answer four [case questions](review.md) using built-in ch
 
 - For model-assisted case analysis, reviewer selection or synthetic trials, use [Settings · AI Connections](ai-integrations.md) and `-ai-config`. This mode supports HTTP profiles and an optional pinned CLI. It leaves the four-question model selector disabled.
 - For the four-question selector, pass `-ollama`, `-model` and `-model-workspace` together to `serve`. The server also creates one local HTTP profile with an 8,192 output-token allowance for the investigation tools. The selector has a separate one-request slot and does not debit this profile.
+- For a service incident only, add `-service-model-only` to the three selector flags and choose a workspace in `-service-inputs`. The [Team Services launcher](team-services-operations.md#optional-local-case-selection) supplies these settings. This mode does not register a general provider or enable Review questions.
 
-The two startup methods are mutually exclusive. See the [evidence matrix](AI_MATRIX.md) for measured HTTP and CLI results.
+The provider file and selector options are mutually exclusive. See the [evidence matrix](AI_MATRIX.md) for measured HTTP and CLI results.
 
 ## Using the selector
 

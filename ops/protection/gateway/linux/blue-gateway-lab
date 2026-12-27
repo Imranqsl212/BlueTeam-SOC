@@ -1,0 +1,48 @@
+#!/bin/sh
+# This kit has exactly one action. It never attaches to an existing service.
+set -eu
+umask 077
+[ "$#" -eq 1 ] && [ "$1" = check ] || {
+    echo "Use bin/blue-gateway-lab check for a temporary two-site loopback test." >&2
+    exit 2
+}
+unset CDPATH BLUE_TEST_GATEWAY_DEFAULT_LEASE GODEBUG GORACE GOTRACEBACK
+cd -P "$(dirname "$0")/.."
+[ "$(id -u)" != 0 ] || { echo 'Use an unprivileged account.' >&2; exit 1; }
+[ "$(uname -s)" = Linux ] || { echo 'This exercise requires Linux.' >&2; exit 1; }
+machine=$(uname -m)
+case "$machine" in aarch64|x86_64) ;; *) echo 'Expected a 64-bit ARM or x86 Linux system.' >&2; exit 1 ;; esac
+command -v sha256sum >/dev/null 2>&1 || { echo 'This exercise requires sha256sum.' >&2; exit 1; }
+sha256sum -c SHA256SUMS >/dev/null
+sum=$(sha256sum SHA256SUMS | cut -d' ' -f1)
+log=$(mktemp /tmp/blue-gateway-check.XXXXXXXX)
+trap 'rm -f "$log"' EXIT
+trap 'exit 1' HUP INT TERM
+export BLUE_TEST_GATEWAY="$PWD/bin/blue-lab-gateway" BLUE_TEST_NGINX="$PWD/bin/nginx"
+export GOMAXPROCS=1
+echo 'Checking two temporary loopback sites. This test applies and removes a synthetic login limit.' >&2
+if ! bin/blue-gateway-check -test.v -test.count=1 -test.timeout=2m \
+    -test.run '^TestNginx(ConfirmedControlAndRollback|LocalExpiryAndExecutorRestart|PreservesOperatorRevision|UnverifiedChangeReconcilesWithoutAnotherWrite|OwnerEditPreservedAcrossExpiryAndRestart|ShutdownSpanningDeadline|AutonomousOrderRecovery|IndependentExpiryTimeline)$' >"$log" 2>&1
+then
+    cat "$log" >&2
+    exit 1
+fi
+for name in ConfirmedControlAndRollback LocalExpiryAndExecutorRestart \
+    PreservesOperatorRevision UnverifiedChangeReconcilesWithoutAnotherWrite \
+    OwnerEditPreservedAcrossExpiryAndRestart ShutdownSpanningDeadline \
+    AutonomousOrderRecovery IndependentExpiryTimeline
+do
+    grep -q "^--- PASS: TestNginx$name (" "$log" || {
+        echo "Incomplete check for $name." >&2
+        exit 1
+    }
+done
+if grep -q -e '--- SKIP:' -e '--- FAIL:' "$log"; then
+    echo 'A required check was skipped or failed.' >&2
+    exit 1
+fi
+grep -E 'expiry last_active=|HTTP 503 then|apply to verified|manual rollback to verified' "$log" >&2
+sha256sum -c SHA256SUMS >/dev/null
+[ "$sum" = "$(sha256sum SHA256SUMS | cut -d' ' -f1)" ] || exit 1
+echo 'Checked both sites, manual and automatic rollback, restart and conflict handling. Test listeners closed.' >&2
+printf '{"profile":"gateway-linux-v1","status":"PASS","checks":8,"machine":"%s","sha256sums":"%s"}\n' "$machine" "$sum"

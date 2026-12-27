@@ -41,6 +41,12 @@ Every protected request needs one `Authorization` header using the Bearer scheme
 | Admin with explicit workspace IDs | Manage permitted workspaces and investigation modes, append to local imports, preview revisions, inspect and export case bundles, and download private handoff reports. |
 | Admin with `["*"]` | All supported operations, including creation of new workspaces. |
 
+### Rule impact and receipt checks
+
+Only the current account can confirm one of its previously sent event frames. A workspace reader can inspect the record's delivery trace and report a browser read. Neither action modifies a case, approves an action or acknowledges an alert.
+
+Viewers cannot read comparison archives. Analysts, approvers and administrators can inspect them in authorized workspaces. An analyst can check a draft. A Lite operator or administrator can check and, when eligible, confirm their own passing revision. A scoped Lite administrator can enable an observation filter for an existing service without creating a workspace. Copies and continuing Lite file switches require creation permission. A Team service filter needs an analyst and a distinct approved reviewer. A Team administrator can inspect results and cannot substitute for either role. See [rule impact](API.md#rule-impact).
+
 ### Workspace creation
 
 `GET /api/v1/state` reports `can_create`. Under the access policy the server checks the following operations against the decoded request. A denied creation returns 403 and leaves the workspace count unchanged.
@@ -49,6 +55,7 @@ Every protected request needs one `Authorization` header using the Bearer scheme
 | --- | --- | --- |
 | `POST /api/v1/imports` | New import with `append` omitted or false | `append: true` for an existing permitted local import |
 | `POST /api/v1/revisions` | `activate: true` to copy a workspace with a new rule or grouping interval | Preview without activation |
+| `POST /api/v1/rule-impact/{id}/activate` | Replay as a new Lite copy or switch a continuing Lite file | Enable a passing filter on a permitted existing Lite service |
 | `POST /api/v1/bundles/open` | Any reopen into a fresh workspace | Use `POST /api/v1/bundles/inspect` to inspect, or `POST /api/v1/bundles/preview` to export a permitted saved test |
 
 Roles apply to the API even if a restricted control remains visible. Simulations stay local. The audit table attributes committed changes and selected event and case reads to the actor. Access denials and other reads are outside that audit trail. The policy does not provide per-user data separation inside a shared workspace.
@@ -59,4 +66,4 @@ Roles apply to the API even if a restricted control remains visible. Simulations
 GOCACHE="$PWD/.work/go-cache" GOPROXY=off go test ./internal/access
 ```
 
-Seven local tests exercised private-file validation, ambiguous configuration, invalid credentials, workspace scope, route permissions, simulation operations and committed audit attribution. Integration tests used temporary databases and in-process handlers with synthetic records. They verified all three creation routes, a scoped append retry, an allowed export and the creation flag. No external service or live credential was used.
+Seven local tests exercised private-file validation, ambiguous configuration, invalid credentials, workspace scope, route permissions, simulation operations and committed audit attribution. Integration tests used temporary databases and in-process handlers with synthetic records. They verified creation routes, a scoped append retry, an allowed export and the creation flag. No external service or live credential was used.

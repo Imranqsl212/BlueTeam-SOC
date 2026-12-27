@@ -1,6 +1,14 @@
 # Remove one Lite workspace
 
-Lite retains workspace data until a local operator explicitly removes it. No timer or browser endpoint runs this operation. It requires local filesystem access to the SQLite database. The seeded `demo-third-export` workspace is protected.
+By default Lite retains workspace data until a local operator explicitly removes it. No timer or browser endpoint runs this operation. It requires local filesystem access to the SQLite database. The seeded `demo-third-export` workspace is protected.
+
+The workspace removal command refuses service journals. In a local
+Services workspace, review **Infrastructure → Storage and retention** for
+one service. Lite can expire eligible records by receipt time only after
+explicit confirmation. Retained references, case history and fingerprints
+have separate rules. See the [console guide](service-console.md) and
+[storage limits](KNOWN_LIMITATIONS.md). Team Services keeps its evidence
+in the paired stores and does not offer automatic expiry.
 
 ## Review the scope
 

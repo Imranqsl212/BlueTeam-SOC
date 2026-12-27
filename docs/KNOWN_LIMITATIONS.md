@@ -9,6 +9,53 @@ This document describes the current source tree. Consult the [dated verification
 - The [native checks](PLATFORMS.md) include hosted runs. The build workflows have read-only repository access. They do not publish a release.
 - The paired Team Fleet exercise uses two network-isolated Linux guests, two server processes, a temporary PostgreSQL instance and two analyst browser sessions on one host. The published server ran on native x64 and ARM64 Ubuntu with two isolated Debian guests per host. Both agents came from the matching source archive. Two physical endpoints and wide-area delivery remain untested.
 
+## Services in the RC3 source preview
+
+The [one-site guide](one-site.md) and [Team exercise](team-services.md)
+require local builds or the [matching private kits](private-install.md).
+The local kits are unsigned. RC2 keeps its original
+feature set. Open the [console guide](service-console.md) for the boundaries
+of each integration.
+
+- The operator selects readers on the host. A domain name cannot grant log
+  access. A loopback readiness check tests only the configured local
+  application. A powered-off VPS needs an independent observer.
+- A unique, trusted gateway ID plus matching method, route and time can
+  join two records. [Ambiguous observations](service-input.md) can
+  undercount traffic. Neither request counts nor cases identify people.
+  An adjacent deployment and an API slowdown do not establish causality.
+- A service workspace accepts up to 100,000 normalized records or 128 MiB
+  and reserves at least 512 MiB of free disk. Database files, journals,
+  indexes, source exports and backups need additional space. Live readers
+  pause at capacity. Lite offers reviewed, opt-in expiry based on receipt
+  time. Protected references remain. Expired record fingerprints have a
+  separate 500,000-entry ceiling. Team does not expire this evidence.
+  The [full-workspace checks](service-capacity.md) measure actual database
+  size, request lookup and reports on a disposable copy.
+- A [file comparison](service-integrity.md) needs an existing Linux
+  Custom Fleet observation after registration. The approved service sees
+  a label, comparison result and observation metadata. Fleet retains the
+  original file record. Silent intervals give no evidence of current file
+  contents. Clock outliers remain in history. Upgrade the local receiver
+  before enabling this rule.
+- The [local Inbox](service-inbox.md) can accept a notice without a browser.
+  Acceptance and human acknowledgement are separate. Delivery requires the
+  server and recipient. External messaging and cloud policy adapters have
+  local contract tests only. Docker and CloudTrail support reviewed exports.
+  [Cloudflare decisions](service-input-cloudflare.md) require a minimized
+  file for one service. One request can have several recorded decisions.
+  A replay on another source counts again. Missing decisions and final
+  delivery to the origin cannot be inferred from this file.
+- The [lab gateway](service-gateway.md) controls one prepared route on one
+  synthetic site. Production gateways, global rate limits, volumetric
+  protection and automatic blocking are outside this trial. Local expiry
+  depends on a running executor and a healthy gateway. Sleep, an unavailable
+  executor or a conflicting admin change can delay restoration. Verify the
+  actual version and the rollback probes before declaring recovery.
+- The Team Services launcher uses one trusted host. Keep a [stopped copy of
+  the whole set](team-services-operations.md) and an independent current
+  access checkpoint. There is no automatic failover.
+
 ## Endpoint and fleet
 
 - The Rust endpoint is low-privilege, opt-in telemetry. It is not an EDR agent. It has no remote command execution, credential collection, content capture, or self-propagation.

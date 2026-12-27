@@ -1,0 +1,108 @@
+# Inert template. Review for a private, disposable runner before use.
+# Produces no upload, tag, release, cache or deployment.
+name: Check an unpublished Lite checkout
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  lite:
+    name: Local install and restore / ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15-intel
+            target: darwin-amd64
+          - runner: macos-15
+            target: darwin-arm64
+          - runner: ubuntu-24.04
+            target: linux-amd64
+          - runner: ubuntu-24.04-arm
+            target: linux-arm64
+          - runner: windows-2025
+            target: windows-amd64
+    env:
+      EXPECTED_TARGET: ${{ matrix.target }}
+      GOWORK: 'off'
+      GOTOOLCHAIN: local
+      CGO_ENABLED: '1'
+      GOVCS: '*:off'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version: '1.26.4'
+          cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.16.0'
+          package-manager-cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Verify the native environment and prepare build dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(go env GOHOSTOS)-$(go env GOHOSTARCH)" = "$EXPECTED_TARGET"
+          test "$(go env GOOS)-$(go env GOARCH)" = "$EXPECTED_TARGET"
+          test "$(node -p "(process.platform==='win32'?'windows':process.platform)+'-'+(process.arch==='x64'?'amd64':process.arch)")" = "$EXPECTED_TARGET"
+          if test "$RUNNER_OS" = macOS; then test "$(sysctl -in sysctl.proc_translated || true)" != 1; fi
+          go mod download
+          go mod verify
+          npm ci --no-audit --no-fund --ignore-scripts
+          npm run typecheck
+          npm run build
+          cp web/index.html web/dist/index.html
+          test -z "$(git status --porcelain --untracked-files=all)"
+      - name: Exercise service registration, offline inputs and API contracts
+        env:
+          GOPROXY: 'off'
+        shell: bash
+        run: |
+          set -euo pipefail
+          go test -mod=readonly -count=1 -p 2 -run '^Test(ServiceOpenAPI|ServiceEdgeDecisions|ServiceEndToEnd|ServiceImportBounds|ServiceExportReview|PrepareExport|CheckPair)' . ./internal/app ./tests/contract
+      - name: Install and restore the locally built POSIX kit
+        if: runner.os != 'Windows'
+        env:
+          GOPROXY: 'off'
+        shell: bash
+        run: |
+          set -euo pipefail
+          make build
+          node ops/install/offline.mjs > "$RUNNER_TEMP/kit.json"
+          field() { node -p "require(process.argv[1])[process.argv[2]]" "$RUNNER_TEMP/kit.json" "$1"; }
+          test "$(field target)" = "$EXPECTED_TARGET"
+          test "$(field revision)" = "$GITHUB_SHA"
+          node tests/community/lite-native.mjs --candidate "$(field kit)" "$GITHUB_SHA" "$(field installer_sha256)" "$(field archive_sha256)"
+      - name: Build and inspect a Windows x64 kit without release URLs
+        if: runner.os == 'Windows'
+        env:
+          GOPROXY: 'off'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -I -B tests/windows/test_package.py
+          go build -mod=readonly -trimpath -buildvcs=true -ldflags='-s -w' -o bin/bluesoc.exe .
+          python -I -B ops/windows/package.py --binary bin/bluesoc.exe --out release/windows --offline
+      - name: Test the local command and recovery on Windows PowerShell 5.1
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($PSVersionTable.PSVersion.Major -ne 5 -or $env:PROCESSOR_ARCHITECTURE -ne 'AMD64') { throw 'Expected native Windows x64 and Windows PowerShell.' }
+          $Kit = (Resolve-Path -LiteralPath '.\release\windows').Path
+          $Pin = (Get-FileHash -LiteralPath "$Kit\SHA256SUMS" -Algorithm SHA256).Hash
+          & .\tests\windows\lite.ps1 -PackageDir $Kit -ManifestSha256 $Pin -ExpectedRevision $env:GITHUB_SHA -LocalKit
+      - name: Confirm that the source checkout stayed clean
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain --untracked-files=all)"

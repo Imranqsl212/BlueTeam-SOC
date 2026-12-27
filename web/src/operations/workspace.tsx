@@ -247,6 +247,45 @@ function OperationsSession({
     let dirty = false
     let failures = 0
 
+    // Send small best-effort read receipts without waiting on the stream.
+    // No payload, header or acknowledgement of a service notice is sent.
+    const readFrames = new Map<string, Set<string>>()
+    let flushReads: number | undefined
+    const observed = (event: EventRecord, cursor: string) => {
+      if (event.source !== 'service-journal' || !state.workspace.startsWith('svc-')) return
+      const pending = readFrames.get(event.host) || new Set<string>()
+      if (pending.size >= 100) pending.delete(pending.values().next().value!)
+      pending.add(cursor)
+      readFrames.set(event.host, pending)
+      scheduleReads()
+    }
+    const scheduleReads = () => {
+      if (signal.aborted || !readFrames.size || flushReads !== undefined) return
+      flushReads = window.setTimeout(async () => {
+        const batch = Array.from(readFrames)
+        readFrames.clear()
+        for (const [service, cursors] of batch) {
+          if (signal.aborted || streamHeaders()['X-Workspace'] !== state.workspace) return
+          try {
+            await request(
+              '/services/' + encodeURIComponent(service) + '/trace/read',
+              { cursors: [...cursors] },
+              'POST',
+              {},
+              signal,
+            )
+          } catch (error) {
+            if (!signal.aborted && error instanceof AccessError) {
+              revoke()
+              return
+            }
+          }
+        }
+        flushReads = undefined
+        scheduleReads()
+      }, 200)
+    }
+
     // Throttle instead of waiting for a quiet period. A busy stream must
     // still publish updated incidents, without overlapping state requests.
     const refreshHealth = () => {
@@ -345,6 +384,7 @@ function OperationsSession({
           async onEvent(frame) {
             if (!active || controller.signal.aborted) return
             const payload = parseTelemetry(frame, state.workspace)
+            observed(payload.event, frame.id)
             const at = Date.now()
             const row = projectEvent(payload.event, state.workspace, at)
             const progress = delivery.advance(frame.id)
@@ -422,6 +462,7 @@ function OperationsSession({
     return () => {
       active = false
       clearTimeout(healthRefresh)
+      clearTimeout(flushReads)
       controller.abort()
     }
   }, [state.workspace, attempt])

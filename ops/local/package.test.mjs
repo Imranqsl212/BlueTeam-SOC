@@ -376,3 +376,47 @@ test('a package cannot claim an unverified source revision', () => {
   })
   assert.notEqual(r.status, 0)
 })
+test('host paths in either executable abort publication without changing a previous pair', () => {
+  const root = mkdtempSync(path.join(scratch, 'private-path-'))
+  writeSyntheticPackageRoot(root)
+  const env = { ...process.env }
+  delete env.BLUE_SOC_PACKAGE_REVISION
+  const build = () =>
+    spawnSync(process.execPath, [path.join(repository, 'ops/local/package.mjs')], {
+      cwd: root,
+      env,
+      encoding: 'utf8',
+      timeout: 15_000,
+    })
+  assert.equal(build().status, 0)
+  const dist = path.join(root, 'release')
+  const pairs = readdirSync(dist)
+    .filter((n) => n.endsWith('.tar.gz') || n.endsWith('.sha256'))
+    .map((n) => path.join(dist, n))
+  assert.equal(pairs.length, 2)
+  const contents = pairs.map((file) => readFileSync(file))
+  for (const [exe, prefix] of [
+    ['bluesoc', '/' + 'Us' + 'ers/'],
+    ['soc-observe', '/private/' + 'tmp/'],
+    ['bluesoc', 'C:' + '\\Users' + '\\'],
+    ['soc-observe', root + path.sep],
+  ]) {
+    const file = path.join(root, 'bin', exe)
+    const previous = readFileSync(file)
+    // Crossing a streaming comparison boundary must still block the package.
+    writeFileSync(
+      file,
+      Buffer.concat([Buffer.alloc(1048573), Buffer.from(prefix + 'synthetic-builder/cc.c')]),
+    )
+    const failure = build()
+    assert.notEqual(failure.status, 0)
+    assert.match(failure.stderr, /Host path in packaged executable/)
+    assert.ok(!failure.stderr.includes('synthetic-builder'))
+    writeFileSync(file, previous)
+    assert.deepEqual(
+      pairs.map((name) => readFileSync(name)),
+      contents,
+    )
+    assert.equal(readdirSync(dist).filter((n) => n.startsWith('.blue-soc-package-')).length, 0)
+  }
+})

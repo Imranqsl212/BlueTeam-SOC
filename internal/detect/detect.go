@@ -2,7 +2,9 @@
 package detect
 
 import (
+	"encoding/json"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -11,7 +13,7 @@ import (
 
 const (
 	EngineVersion  = "sigma-lite/1"
-	MappingVersion = "event-attrs/1"
+	MappingVersion = "event-attrs/2"
 )
 
 type Rule struct {
@@ -37,11 +39,12 @@ type literal struct {
 }
 
 type Predicate struct {
-	Field    string `json:"field"`
-	Op       string `json:"op"`
-	Expected string `json:"expected"`
-	Actual   string `json:"actual"`
-	State    string `json:"state"`
+	Field     string `json:"field"`
+	Op        string `json:"op"`
+	Expected  string `json:"expected"`
+	Actual    string `json:"actual"`
+	State     string `json:"state"`
+	NonString bool   `json:"non_string,omitempty"`
 	// For a list, Expected is a JSON array string. MatchedIndex names the
 	// first matching alternative (zero-based), or -1 when none matched.
 	MatchedIndex *int `json:"matched_index,omitempty"`
@@ -69,6 +72,36 @@ func (r *Rule) Fields() []string {
 	return fields
 }
 
+// Keep the original numeric observation intact. Only the service reader's
+// bounded HTTP status has a derived class. User-supplied text under the same
+// name cannot override a measured result.
+func httpClass(value any) any {
+	var code int64
+	switch v := value.(type) {
+	case json.Number:
+		n, err := v.Int64()
+		if err != nil {
+			return nil
+		}
+		code = n
+	case float64:
+		if v != float64(int64(v)) {
+			return nil
+		}
+		code = int64(v)
+	case int:
+		code = int64(v)
+	case int64:
+		code = v
+	default:
+		return nil
+	}
+	if code < 100 || code > 599 {
+		return nil
+	}
+	return strconv.FormatInt(code/100, 10) + "xx"
+}
+
 // Eval always visits the entire selection after source filtering. Each call
 // owns its traces, so different snapshots can share the same parsed rule.
 func (r *Rule) Eval(e model.Event) Trace {
@@ -84,6 +117,9 @@ func (r *Rule) Eval(e model.Event) Trace {
 	for i, c := range r.predicates {
 		p := c.Predicate
 		value := e.Attrs[p.Field]
+		if p.Field == "http_status_class" && strings.EqualFold(e.Product, "bluesoc-service") && e.Kind == "http_request" {
+			value = httpClass(e.Attrs["status"])
+		}
 		actual, isString := value.(string)
 		index := -1
 		if isString {
@@ -103,6 +139,7 @@ func (r *Rule) Eval(e model.Event) Trace {
 			p.State = "missing"
 			missing = append(missing, p.Field)
 		case !isString:
+			p.NonString = true
 			p.State = "fail"
 			failed = append(failed, p.Field+" (expected string)")
 		case index >= 0:

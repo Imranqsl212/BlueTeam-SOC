@@ -47,6 +47,8 @@ const guides = [
   'docs/restore.md',
   'docs/troubleshooting.md',
   'docs/STATUS.md',
+  'docs/private-install.md',
+  'docs/private-install.ru.md',
 ]
 const required = [
   'ops/install/lite.ps1',
@@ -91,8 +93,53 @@ const special = new Set([
   'VERSIONING.md',
   'docs/release-gates.json',
   'docs/support-matrix.json',
+  'docs/daily-service.ru.md',
+  'docs/local-trial.ru.md',
   'docs/portable.ru.md',
   'docs/fleet-quickstart.ru.md',
+  'docs/one-site-folder.ru.md',
+  'docs/one-site.ru.md',
+  'docs/protection-lab.ru.md',
+  'docs/rule-impact.ru.md',
+  'docs/service-availability.ru.md',
+  'docs/service-console.ru.md',
+  'docs/service-gateway-cloudflare.ru.md',
+  'docs/service-gateway-linux.ru.md',
+  'docs/service-gateway.ru.md',
+  'docs/service-inbox.ru.md',
+  'docs/service-input-agent.ru.md',
+  'docs/service-input-cloudflare.ru.md',
+  'docs/service-input-exports.ru.md',
+  'docs/service-input-fleet.ru.md',
+  'docs/service-input-pair.ru.md',
+  'docs/service-input.ru.md',
+  'docs/service-integrity.ru.md',
+  'docs/service-notify-channels.ru.md',
+  'docs/service-notify.ru.md',
+  'docs/service-vps-vm.ru.md',
+  'docs/service-vps.ru.md',
+  'docs/team-services-operations.ru.md',
+  'docs/team-services.ru.md',
+  'ops/ci/services-native.yml',
+  'ops/protection/blue-lab',
+  'ops/protection/gateway/linux/blue-gateway-lab',
+  'ops/rules-kit/offline-guide.css',
+  'ops/service-inbox/blue-inbox.service',
+  'ops/service-input/agent.service',
+  'ops/service-input/bluesoc-service',
+  'ops/service-vps/blue-soc-vps.service',
+  'tests/protection/test_kit.py',
+  'tests/protection/tour.css',
+  'tests/ruleskit/test_assembly.py',
+  'tests/ruleskit/test_delivery.py',
+  'tests/ruleskit/test_package.py',
+  'tests/ruleskit/test_trial.py',
+  'tests/serviceinbox/verify-linux.py',
+  'tests/serviceinput/test_package.py',
+  'tests/serviceinput/verify-agent.py',
+  'tests/serviceinput/verify-installed.py',
+  'tests/servicevps/test_vps_package.py',
+  'tests/servicevps/verify-site.py',
   'tests/distribution/inspect.py',
   'tests/distribution/test_inspect.py',
   'tests/teamupgrade/verify.py',
@@ -118,6 +165,26 @@ const reviewed = (name) =>
     name,
   )
 const fixtureInventory = 'df95be20f6a3347e215a1013c55be187c83a091ad5f080df1f42558278de88ac'
+// Keep the separate six synthetic service inputs pinned before reading the TAR.
+// Their individual SHA-256 checks also run when packaging the source archive.
+const serviceSamples = new Set(
+  ['app', 'cloudflare', 'cloudtrail', 'docker', 'linux', 'nginx'].map(
+    (kind) => 'internal/serviceinput/testdata/' + kind + '.jsonl',
+  ),
+)
+const serviceInventory = '7ae98d110f21cde27b1ee168f6cd6aeeee89d2b4fada67d33b1284d7fe9f1c02'
+// These suites contain embedded synthetic events. Pin their complete Git
+// blobs before archive creation, independently of the YAML coverage claims.
+const ruleSamples = new Set(['tests/rules/checkout.yaml', 'tests/rules/third-export.yaml'])
+const ruleInventory = '9d7c736f5d78b0296ff9a65e3fa6c660f2a5f822549404785e74ff2b8ad33202'
+
+export function validateRuleSamples(samples) {
+  check(
+    samples.length === ruleSamples.size && hash([...samples].sort().join('\n')) === ruleInventory,
+    'review_rule_fixture_changes',
+  )
+}
+
 const source = [
   /^[a-zA-Z0-9_-]+\.go$/,
   /^\.github\/[\w/-]+\.(md|yml)$/,
@@ -156,7 +223,8 @@ export function classify(name) {
     ),
     'private_or_generated_path',
   )
-  if (reviewed(name)) return 'fixture'
+  if (serviceSamples.has(name) || ruleSamples.has(name) || reviewed(name)) return 'fixture'
+  check(!/^tests\/rules(?:kit)?\/.*\.ya?ml$/i.test(name), 'unapproved_member_type')
   check(
     source.some((pattern) => pattern.test(name)),
     'unapproved_member_type',
@@ -211,6 +279,8 @@ export function inventory() {
   check(tree.length <= maxFiles && index.size === tree.length, 'index_or_size_mismatch')
   const files = new Map(),
     fixtures = [],
+    samples = [],
+    suites = [],
     excluded = [],
     seen = new Set()
   let inputBriefs = 0,
@@ -228,7 +298,9 @@ export function inventory() {
       else inputBriefs++
       continue
     }
-    if (kind === 'fixture') fixtures.push(name + ' ' + id)
+    if (serviceSamples.has(name)) samples.push(name + ' ' + id)
+    else if (ruleSamples.has(name)) suites.push(name + ' ' + id)
+    else if (kind === 'fixture') fixtures.push(name + ' ' + id)
     bytes += Number(size)
     check(Number(size) > 0 && Number(size) <= maxMember && bytes <= maxTar, 'invalid_member_size')
     files.set(name, { mode: parseInt(mode.slice(-3), 8), size: Number(size), id })
@@ -238,6 +310,11 @@ export function inventory() {
     fixtures.length === 51 && hash(fixtures.sort().join('\n')) === fixtureInventory,
     'review_fixture_changes',
   )
+  check(
+    samples.length === serviceSamples.size && hash(samples.sort().join('\n')) === serviceInventory,
+    'review_service_fixture_changes',
+  )
+  validateRuleSamples(suites)
   return { revision, files, tracked: tree.length, excluded, inputBriefs }
 }
 

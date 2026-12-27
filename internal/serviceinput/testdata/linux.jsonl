@@ -1,0 +1,8 @@
+{"ts":"2026-03-10T11:01:01Z","id":"node-01","kind":"heartbeat"}
+{"ts":"2026-03-10T11:01:02Z","id":"node-02","kind":"service_start","unit":"store-api.service"}
+{"ts":"2026-03-10T11:01:03Z","id":"node-03","kind":"process_observed","process":"store"}
+{"ts":"2026-03-10T11:01:04Z","id":"node-04","kind":"process_start","process":"worker"}
+{"ts":"2026-03-10T11:01:05Z","id":"node-05","kind":"login","auth":"success"}
+{"ts":"2026-03-10T11:01:06Z","id":"node-06","kind":"process_exit","process":"worker"}
+{"ts":"2026-03-10T11:01:07Z","id":"node-07","kind":"service_stop","unit":"store-api.service"}
+{"ts":"2026-03-10T11:01:08Z","id":"node-08","kind":"shutdown"}

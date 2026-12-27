@@ -722,6 +722,23 @@ async function exportAliases() {
   ])
   const bundle = JSON.parse(await readFile(await download.path(), 'utf8'))
   const { positive, negative, events } = bundle.case
+  assert.equal(bundle.manifest.mapping, 'event-attrs/2')
+  const recipient = dialog.getByRole('combobox', { name: 'Recipient version' })
+  await recipient.selectOption('event-attrs/1')
+  await dialog.locator('pre').filter({ hasText: 'event-attrs/1' }).waitFor()
+  const [legacy] = await Promise.all([
+    page.waitForEvent('download'),
+    dialog.getByRole('button', { name: 'Download bundle' }).click(),
+  ])
+  const compatible = JSON.parse(await readFile(await legacy.path(), 'utf8'))
+  assert.match(legacy.suggestedFilename(), /-rc3\.json$/)
+  assert.deepEqual(compatible, {
+    ...bundle,
+    manifest: { ...bundle.manifest, mapping: 'event-attrs/1' },
+  })
+  assert.deepEqual(JSON.parse(await dialog.locator('pre').textContent()), compatible)
+  await recipient.selectOption('event-attrs/2')
+  await dialog.locator('pre').filter({ hasText: 'event-attrs/2' }).waitFor()
   assert.deepEqual(positive, [events[1].id])
   assert.deepEqual(negative, [events[0].id])
   assert.deepEqual(JSON.parse(await dialog.locator('pre').textContent()), bundle)

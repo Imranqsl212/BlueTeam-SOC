@@ -97,6 +97,7 @@ export type Test = {
   snapshot: string
 }
 export type State = {
+  gateway_rule?: string
   team_live?: boolean
   fleet_workspace?: string
   profile: 'lite' | 'team'
@@ -142,6 +143,8 @@ export type RulesProps = {
   select: (id: string) => void
   back: () => void
   saved: (t: Test) => void
+  revoke: () => void
+  done: (workspace: string) => void
 }
 export type ReplayProps = {
   events: EventRecord[]
@@ -159,8 +162,10 @@ export class AccessError extends Error {}
 
 export class APIError extends Error {
   readonly code?: string
-  constructor(message: string, code: unknown) {
+  readonly status?: number
+  constructor(message: string, code: unknown, status?: number) {
     super(message)
+    this.status = status
     if (typeof code === 'string') this.code = code
   }
 }
@@ -185,7 +190,10 @@ export async function request<T>(
   signal?: AbortSignal,
 ): Promise<T> {
   const timeout = AbortSignal.timeout(
-    ['/analyst/run', '/providers/compare'].includes(path) ? 45000 : 20000,
+    (path === '/rule-impact' && method === 'POST') ||
+      ['/analyst/run', '/providers/compare'].includes(path)
+      ? 45000
+      : 20000,
   )
   const res = await fetch('/api/v1' + path, {
     method,
@@ -202,7 +210,7 @@ export async function request<T>(
   if (res.status === 401 || res.status === 403)
     throw new AccessError('Access required. Check the workspace, token and role.')
   const data = await res.json()
-  if (!res.ok) throw new APIError(data.error || 'Request failed', data.code)
+  if (!res.ok) throw new APIError(data.error || 'Request failed', data.code, res.status)
   return data
 }
 const scope = (id: string) => '/cases/' + encodeURIComponent(id)

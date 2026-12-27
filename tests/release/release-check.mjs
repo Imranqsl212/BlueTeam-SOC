@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   mkdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -23,6 +24,31 @@ const digest = 'a'.repeat(64)
 const maxOutputBytes = 2 * 1024 * 1024
 
 after(() => rmSync(scratch, { recursive: true, force: true }))
+
+test('the documentation check distinguishes a workspace from longer path components', () => {
+  const root = path.join(realpathSync(scratch), 'work')
+  const script = path.join(root, 'tests/release/docs-links.mjs')
+  mkdirSync(path.dirname(script), { recursive: true })
+  cpSync(path.join(repository, 'tests/release/docs-links.mjs'), script)
+  function check(text, exit) {
+    writeFileSync(path.join(root, 'README.md'), text)
+    const run = spawnSync(process.execPath, [script], { cwd: root, encoding: 'utf8', timeout: 10_000 })
+    assert.equal(run.status, exit, run.stderr)
+    return JSON.parse(run.stdout)
+  }
+  const examples = [root + 'flows/verify.yml', root + 'spaces/current', root + 'load.go']
+  assert.equal(check(examples.join('\n'), 0).status, 'PASS')
+  const leaked = check([...examples, root + '/docs', '(' + root + ')', root].join('\n'), 1)
+  assert.equal(leaked.errors, 3)
+  assert.deepEqual(
+    leaked.issues.map((issue) => issue.line),
+    [4, 5, 6],
+  )
+  for (const issue of leaked.issues) {
+    assert.equal(issue.code, 'absolute_developer_path')
+    assert.equal(issue.target, '<current-workspace>')
+  }
+})
 
 const build = spawnSync('go', ['build', '-trimpath', '-o', binary, './cmd/release-check'], {
   cwd: repository,

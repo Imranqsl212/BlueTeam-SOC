@@ -1,5 +1,8 @@
 .work/
 .data/
+# Local project instructions stay outside the distribution tree.
+/AGENTS.md
+/MASTER_PROMPT.md
 node_modules/
 web/dist/
 bin/

@@ -12,7 +12,11 @@ import (
 	"bluesoc/internal/team"
 )
 
-const liveRetry = time.Second
+const (
+	liveRetry      = time.Second
+	liveHeartbeat  = 10 * time.Second
+	liveWriteLimit = 15 * time.Second
+)
 
 // liveAfter accepts only an opaque cursor previously emitted by this server.
 // The query form lets the fetch-based web client resume with its authenticated
@@ -40,19 +44,23 @@ func liveAfter(r *http.Request) (string, error) {
 // visible. The authorization callback is evaluated throughout the stream;
 // revocation therefore closes delivery before another event is released.
 func (s *Store) serveLive(out http.ResponseWriter, r *http.Request, workspace string) error {
+	if q := r.URL.Query(); q.Has("event") || q.Has("service") {
+		return s.replayServiceFrame(out, r, workspace)
+	}
 	after, err := liveAfter(r)
 	if err != nil {
 		return err
 	}
-	flusher, ok := out.(http.Flusher)
-	if !ok {
+	if _, ok := out.(http.Flusher); !ok {
 		return errors.New("streaming response unsupported")
 	}
 	authorize := func(ctx context.Context, w string) error {
 		_, err := s.authorize(ctx, w)
 		return err
 	}
-	subscription, err := s.SubscribeLive(r.Context(), workspace, LiveOptions{
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	subscription, err := s.SubscribeLive(ctx, workspace, LiveOptions{
 		After:        after,
 		PollInterval: 250 * time.Millisecond,
 		Batch:        100,
@@ -66,26 +74,48 @@ func (s *Store) serveLive(out http.ResponseWriter, r *http.Request, workspace st
 	header.Set("Content-Type", "text/event-stream; charset=utf-8")
 	header.Set("Cache-Control", "no-store")
 	header.Set("X-Accel-Buffering", "no")
-	out.WriteHeader(http.StatusOK)
-	fmt.Fprintf(out, "retry: %d\n\n", liveRetry.Milliseconds())
-	flusher.Flush()
-	return streamLiveFrames(out, flusher, r, workspace, subscription, authorize)
+	if err = writeStreamPart(out, "retry: %d\n\n", liveRetry.Milliseconds()); err != nil {
+		return nil
+	}
+	return streamLiveFrames(out, r, workspace, subscription, authorize, func(frame LiveEvent) { s.sentFrame(r, frame, false) })
+}
+
+// The HTTP server has an absolute write deadline for ordinary responses.
+// A subscribed stream can stay healthy for hours. Bound each individual
+// write and flush instead, including when only heartbeats are flowing.
+// A failed write cannot be recorded as evidence of a delivered frame.
+func writeStreamPart(out http.ResponseWriter, format string, args ...any) error {
+	controller := http.NewResponseController(out)
+	if err := controller.SetWriteDeadline(time.Now().Add(liveWriteLimit)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		return err
+	}
+	if _, err := fmt.Fprintf(out, format, args...); err != nil {
+		return err
+	}
+	return controller.Flush()
+}
+
+func writeLiveFrame(out http.ResponseWriter, event LiveEvent) error {
+	payload, err := json.Marshal(event)
+	if err != nil {
+		return err
+	}
+	return writeStreamPart(out, "id: %s\nevent: telemetry\ndata: %s\n\n", event.Cursor, payload)
 }
 
 // streamLiveFrames drains both subscription channels. A producer reports its
 // terminal error and closes Events and Errors independently; keeping each
 // channel active until it closes prevents a closed Events channel from winning
 // a select and hiding the buffered terminal error.
-func streamLiveFrames(out http.ResponseWriter, flusher http.Flusher, r *http.Request, workspace string, subscription LiveSubscription, authorize LiveAuthorize) error {
-	heartbeat := time.NewTicker(10 * time.Second)
+func streamLiveFrames(out http.ResponseWriter, r *http.Request, workspace string, subscription LiveSubscription, authorize LiveAuthorize, observers ...func(LiveEvent)) error {
+	heartbeat := time.NewTicker(liveHeartbeat)
 	defer heartbeat.Stop()
 	writeTerminal := func(streamErr error) {
 		if errors.Is(streamErr, team.ErrDenied) {
-			fmt.Fprint(out, "event: access-revoked\ndata: {\"error\":\"access revoked\"}\n\n")
+			_ = writeStreamPart(out, "event: access-revoked\ndata: {\"error\":\"access revoked\"}\n\n")
 		} else {
-			fmt.Fprint(out, "event: unavailable\ndata: {\"error\":\"live stream unavailable\"}\n\n")
+			_ = writeStreamPart(out, "event: unavailable\ndata: {\"error\":\"live stream unavailable\"}\n\n")
 		}
-		flusher.Flush()
 	}
 	events := subscription.Events
 	errorsOut := subscription.Errors
@@ -94,8 +124,9 @@ func streamLiveFrames(out http.ResponseWriter, flusher http.Flusher, r *http.Req
 		case <-r.Context().Done():
 			return nil
 		case <-heartbeat.C:
-			fmt.Fprint(out, ": keep-alive\n\n")
-			flusher.Flush()
+			if writeStreamPart(out, ": keep-alive\n\n") != nil {
+				return nil
+			}
 		case event, open := <-events:
 			if !open {
 				events = nil
@@ -109,12 +140,12 @@ func streamLiveFrames(out http.ResponseWriter, flusher http.Flusher, r *http.Req
 				writeTerminal(err)
 				return nil
 			}
-			payload, err := json.Marshal(event)
-			if err != nil {
+			if err := writeLiveFrame(out, event); err != nil {
 				return nil
 			}
-			fmt.Fprintf(out, "id: %s\nevent: telemetry\ndata: %s\n\n", event.Cursor, payload)
-			flusher.Flush()
+			for _, observer := range observers {
+				observer(event)
+			}
 		case streamErr, open := <-errorsOut:
 			if !open {
 				errorsOut = nil

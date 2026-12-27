@@ -4,6 +4,7 @@ import (
 	"bluesoc/internal/access"
 	"bluesoc/internal/app"
 	"bluesoc/internal/fleet"
+	"bluesoc/internal/ruleci"
 	"context"
 	"database/sql"
 	"embed"
@@ -45,6 +46,17 @@ func run() int {
 	if len(args) > 0 {
 		cmd, args = args[0], args[1:]
 	}
+	if cmd == "check-pair" {
+		return checkPair(args)
+	}
+	if cmd == "rules" {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+		defer stop()
+		return ruleci.Run(ctx, args, os.Stdout, os.Stderr)
+	}
+	if cmd == "prepare-export" {
+		return prepareExport(args)
+	}
 	guided := cmd == "start"
 	f := flag.NewFlagSet(cmd, flag.ExitOnError)
 	var options profiles
@@ -75,6 +87,8 @@ func run() int {
 	query := f.String("query", "", "URL-encoded filters")
 	providerFile := f.String("ai-config", "", "private workspace provider JSON for serve")
 	policyPath := f.String("access", "", "optional private access policy file for serve")
+	serviceInputs := f.String("service-inputs", "", "operator-owned private service input configuration")
+	protectionLab := f.Bool("protection-lab", false, "allow only the dedicated local protection lab adapter")
 	approval := f.String("team-approval", "", "current access checkpoint for an offline Team restoration")
 	confirm := f.String("confirm", "", "retention confirmation digest")
 	socket := f.String("control", "", "project-local shutdown socket (optional)")
@@ -125,6 +139,9 @@ func run() int {
 		defer lock.Close()
 		*db = path
 		cmd = "serve"
+	}
+	if (*serviceInputs != "" || *protectionLab) && (cmd != "serve" || *db == ".data/lite.db") {
+		return fail(errors.New("service inputs require serve with a dedicated -db or private start -home"))
 	}
 	if *providerFile != "" && (cmd != "serve" || options.endpoint != "") {
 		return fail(errors.New("use -ai-config on serve without -ollama"))
@@ -315,6 +332,9 @@ func run() int {
 		if err = s.CheckFleetMode(ctx, receiver.workspace, receiver.teamLive, receiver.listen != "", policy); err != nil {
 			return fail(err)
 		}
+		if err = s.ConfigureServices(ctx, *serviceInputs, options.profile, *protectionLab, policy); err != nil {
+			return fail(err)
+		}
 		if err = s.Bootstrap(ctx); err != nil {
 			return fail(err)
 		}
@@ -346,6 +366,7 @@ func run() int {
 	if pg != nil {
 		defer pg.Close()
 	}
+	stopServiceWorkers := s.StartServiceWorkers(ctx)
 	var cleaned bool
 	var cleanupErr error
 	cleanup := func() error {
@@ -354,6 +375,7 @@ func run() int {
 		}
 		cleaned = true
 		stop()
+		stopServiceWorkers()
 		shutdown()
 		requests.closeAndWait()
 		if lease != nil {

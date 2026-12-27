@@ -22,6 +22,7 @@ type profiles struct {
 	profile, directory, user, database string
 	port                               int
 	endpoint, model, workspace         string
+	serviceSelector                    bool
 }
 
 func (p *profiles) flags(f *flag.FlagSet) {
@@ -32,6 +33,7 @@ func (p *profiles) flags(f *flag.FlagSet) {
 	f.StringVar(&p.database, "pg-database", "bluesoc", "Team PostgreSQL database")
 	f.StringVar(&p.endpoint, "ollama", "", "optional Ollama origin at http://127.0.0.1:PORT")
 	f.StringVar(&p.model, "model", "", "approved model tag for local selection")
+	f.BoolVar(&p.serviceSelector, "service-model-only", false, "limit local inference to service case focus selection")
 	f.StringVar(&p.workspace, "model-workspace", "", "explicit workspace for local inference")
 }
 func (p profiles) validate(cmd string, policy *access.Policy) error {
@@ -48,7 +50,7 @@ func (p profiles) validate(cmd string, policy *access.Policy) error {
 	} else if p.directory != "" {
 		return errors.New("-pg-socket requires -profile team")
 	}
-	if p.endpoint != "" || p.model != "" || p.workspace != "" {
+	if p.serviceSelector || p.endpoint != "" || p.model != "" || p.workspace != "" {
 		if cmd != "serve" || p.endpoint == "" || p.model == "" || p.workspace == "" {
 			return errors.New("for local inference specify -ollama, -model and -model-workspace together on serve")
 		}
@@ -57,7 +59,11 @@ func (p profiles) validate(cmd string, policy *access.Policy) error {
 }
 
 func (p profiles) connect(ctx context.Context, s *app.Store, policy *access.Policy) (*sql.DB, error) {
-	if p.endpoint != "" {
+	if p.serviceSelector {
+		if err := s.EnableServiceSelector(p.endpoint, p.model, p.workspace); err != nil {
+			return nil, err
+		}
+	} else if p.endpoint != "" {
 		if err := s.EnableInference(ctx, p.endpoint, p.model, p.workspace); err != nil {
 			return nil, err
 		}

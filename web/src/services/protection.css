@@ -1,0 +1,75 @@
+.svc-protection {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.svc-effect {
+  border-collapse: collapse;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.svc-effect :where(th, td) {
+  text-align: end;
+  padding: 8px;
+  font-size: 13px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.svc-effect th:first-child {
+  text-align: start;
+}
+.svc-effect tbody th {
+  font-weight: 500;
+  color: var(--muted);
+}
+.svc-effect td {
+  width: 31%;
+  font-weight: 600;
+}
+.svc-controls > div {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  padding-block: 7px;
+  border-bottom: 1px solid var(--line);
+}
+.svc-controls dd {
+  font-weight: 630;
+}
+.svc-history > li {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr) minmax(100px, 0.6fr);
+  gap: 12px;
+  padding-block: 9px;
+  border-top: 1px solid var(--line);
+}
+.svc-history time {
+  color: var(--muted);
+  font-size: 12px;
+}
+.svc-history summary {
+  padding: 0;
+}
+.svc-regression {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.svc-regression details .svc-stack {
+  padding-top: 10px;
+}
+@container service (max-width:820px) {
+  .svc-protection {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .svc-history > li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5px;
+  }
+}
+@container service (max-width:480px) {
+  .svc-effect :where(th, td) {
+    padding: 7px 2px;
+  }
+}
